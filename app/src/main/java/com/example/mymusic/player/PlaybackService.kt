@@ -10,11 +10,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.mymusic.MainActivity
+import com.example.mymusic.player.AudioFxManager
 
 /**
  * Media3 MediaSessionService that owns playback and provides the system
  * media notification (lock screen / shade) with play/pause/prev/next/seek.
  */
+@OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
@@ -30,6 +32,14 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        exo.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                AudioFxManager.attach(audioSessionId)
+            }
+        })
+        // attach if already available
+        if (exo.audioSessionId != 0) AudioFxManager.attach(exo.audioSessionId)
 
         val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -60,6 +70,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        AudioFxManager.release()
         mediaSession?.run {
             player.release()
             release()

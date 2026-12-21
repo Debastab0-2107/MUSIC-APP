@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -72,6 +73,7 @@ fun HomeScreen(
     onSongClick: (Song, List<Song>) -> Unit,
     onSortChange: (SortOption) -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onCreatePlaylistWithSong: (String, Long) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
     onAddToPlaylist: (Long, Long) -> Unit,
     onRemoveFromPlaylist: (Long, Long) -> Unit,
@@ -85,6 +87,8 @@ fun HomeScreen(
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var addSongTarget by remember { mutableStateOf<Song?>(null) }
+    var createForSong by remember { mutableStateOf<Song?>(null) }
+    var newPlaylistForSongName by remember { mutableStateOf("") }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
 
     Column(
@@ -162,17 +166,17 @@ fun HomeScreen(
             }
             else -> {
                 when (selectedTab) {
-                    LibraryTab.SONGS -> SongList(songs = songs, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, songs) }, onAddToPlaylist = { addSongTarget = it })
+                    LibraryTab.SONGS -> SongList(songs = songs, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, songs) }, onAddToPlaylist = { addSongTarget = it }, onCreatePlaylistWithSong = { createForSong = it })
                     LibraryTab.FAVORITES -> {
                         if (favorites.isEmpty()) EmptyState("No favorites yet", "Tap the heart on Now Playing to save songs here.")
-                        else SongList(songs = favorites, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, favorites) }, onAddToPlaylist = { addSongTarget = it })
+                        else SongList(songs = favorites, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, favorites) }, onAddToPlaylist = { addSongTarget = it }, onCreatePlaylistWithSong = { createForSong = it })
                     }
-                    LibraryTab.ALBUMS -> GroupedList(groups = albums, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song, groupSongs -> onSongClick(song, groupSongs) })
-                    LibraryTab.ARTISTS -> GroupedList(groups = artists, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song, groupSongs -> onSongClick(song, groupSongs) })
+                    LibraryTab.ALBUMS -> GroupedList(groups = albums, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song, groupSongs -> onSongClick(song, groupSongs) }, onAddToPlaylist = { addSongTarget = it }, onCreatePlaylistWithSong = { createForSong = it })
+                    LibraryTab.ARTISTS -> GroupedList(groups = artists, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song, groupSongs -> onSongClick(song, groupSongs) }, onAddToPlaylist = { addSongTarget = it }, onCreatePlaylistWithSong = { createForSong = it })
                     LibraryTab.RECENT -> {
                         val recent = uiState.recentlyPlayed
                         if (recent.isEmpty()) EmptyState("No recent plays", "Songs you play will appear here (last 150).")
-                        else SongList(songs = recent, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, recent) }, onAddToPlaylist = { addSongTarget = it })
+                        else SongList(songs = recent, currentSongId = uiState.currentSong?.id, isPlaying = uiState.isPlaying, onSongClick = { song -> onSongClick(song, recent) }, onAddToPlaylist = { addSongTarget = it }, onCreatePlaylistWithSong = { createForSong = it })
                     }
                     LibraryTab.PLAYLISTS -> PlaylistsPanel(
                         playlists = uiState.playlists,
@@ -233,6 +237,47 @@ fun HomeScreen(
             dismissButton = { TextButton(onClick = { addSongTarget = null }) { Text("Close") } }
         )
     }
+
+    if (createForSong != null) {
+        val song = createForSong!!
+        AlertDialog(
+            onDismissRequest = { createForSong = null; newPlaylistForSongName = "" },
+            containerColor = Color(0xFF1D1F24),
+            title = { Text("Create playlist", color = Color.White) },
+            text = {
+                Column {
+                    Text(
+                        "A new playlist will be created with \"${song.title}\" added immediately.",
+                        color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newPlaylistForSongName,
+                        onValueChange = { newPlaylistForSongName = it },
+                        singleLine = true,
+                        placeholder = { Text("Playlist name") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color.White.copy(alpha = 0.4f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                            cursorColor = Color.White,
+                            focusedContainerColor = Color(0xFF23252A),
+                            unfocusedContainerColor = Color(0xFF23252A)
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onCreatePlaylistWithSong(newPlaylistForSongName.trim(), song.id)
+                    newPlaylistForSongName = ""
+                    createForSong = null
+                }) { Text("Create & add") }
+            },
+            dismissButton = { TextButton(onClick = { createForSong = null; newPlaylistForSongName = "" }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
@@ -242,7 +287,8 @@ fun SongList(
     isPlaying: Boolean,
     onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
-    onAddToPlaylist: ((Song) -> Unit)? = null
+    onAddToPlaylist: ((Song) -> Unit)? = null,
+    onCreatePlaylistWithSong: ((Song) -> Unit)? = null
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -255,7 +301,8 @@ fun SongList(
                 isActive = active,
                 isPlaying = active && isPlaying,
                 onClick = { onSongClick(song) },
-                onAddToPlaylist = onAddToPlaylist?.let { cb -> { cb(song) } }
+                onAddToPlaylist = onAddToPlaylist?.let { cb -> { cb(song) } },
+                onCreatePlaylistWithSong = onCreatePlaylistWithSong?.let { cb -> { cb(song) } }
             )
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -270,8 +317,10 @@ fun SongRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAddToPlaylist: (() -> Unit)? = null,
+    onCreatePlaylistWithSong: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
+    var showRowMenu by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -329,9 +378,25 @@ fun SongRow(
                 letterSpacing = 0.6.sp
             )
         }
-        if (onAddToPlaylist != null) {
-            IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Add, contentDescription = "Add to playlist", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+        if (onAddToPlaylist != null || onCreatePlaylistWithSong != null) {
+            Box {
+                IconButton(onClick = { showRowMenu = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = showRowMenu, onDismissRequest = { showRowMenu = false }) {
+                    if (onAddToPlaylist != null) {
+                        DropdownMenuItem(
+                            text = { Text("Add to playlist") },
+                            onClick = { showRowMenu = false; onAddToPlaylist() }
+                        )
+                    }
+                    if (onCreatePlaylistWithSong != null) {
+                        DropdownMenuItem(
+                            text = { Text("Create playlist with this song") },
+                            onClick = { showRowMenu = false; onCreatePlaylistWithSong() }
+                        )
+                    }
+                }
             }
         }
         if (onRemoveFromPlaylist != null) {
@@ -347,7 +412,9 @@ private fun GroupedList(
     groups: Map<String, List<Song>>,
     currentSongId: Long?,
     isPlaying: Boolean,
-    onSongClick: (Song, List<Song>) -> Unit
+    onSongClick: (Song, List<Song>) -> Unit,
+    onAddToPlaylist: ((Song) -> Unit)? = null,
+    onCreatePlaylistWithSong: ((Song) -> Unit)? = null
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -369,7 +436,9 @@ private fun GroupedList(
                     song = song,
                     isActive = active,
                     isPlaying = active && isPlaying,
-                    onClick = { onSongClick(song, groupSongs) }
+                    onClick = { onSongClick(song, groupSongs) },
+                    onAddToPlaylist = onAddToPlaylist?.let { cb -> { cb(song) } },
+                    onCreatePlaylistWithSong = onCreatePlaylistWithSong?.let { cb -> { cb(song) } }
                 )
             }
         }

@@ -5,12 +5,16 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mymusic.Song
+import com.example.mymusic.player.AudioFxManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,10 +33,24 @@ data class PlayerUiState(
     val isLoading: Boolean = true,
     val sortOption: SortOption = SortOption.DATE_ADDED_DESC,
     val recentlyPlayed: List<Song> = emptyList(),
-    val playlists: List<Playlist> = emptyList()
+    val playlists: List<Playlist> = emptyList(),
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val skin: PlayerSkin = PlayerSkin.AMBIENT,
+    val sleepTimerEndMs: Long? = null,
+    val sleepTimerLabel: String? = null,
+    val songOverrides: Map<Long, SongOverride> = emptyMap(),
+    val eqEnabled: Boolean = false,
+    val eqPreset: Int = -1,
+    val eqBandLevelsMb: List<Int> = emptyList(),
+    val bassBoost: Int = 0,
+    val reverbPreset: Int = 0
 )
 
 enum class NowPlayingFace { CASSETTE, CD }
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class PlayerSkin(val label: String) { AMBIENT("Ambient art"), MIDNIGHT("Midnight"), SUNSET("Sunset"), OCEAN("Ocean") }
+
+data class SongOverride(val title: String? = null, val artist: String? = null, val albumName: String? = null)
 
 enum class LibraryTab(val label: String) { SONGS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), FAVORITES("Favorites"), RECENT("Recently Played"), PLAYLISTS("Playlists") }
 
@@ -64,6 +82,14 @@ class PlayerViewModel(
             favoriteIds = loadFavorites(),
             sortOption = loadSort(),
             playlists = loadPlaylists(),
+            themeMode = loadThemeMode(),
+            skin = loadSkin(),
+            songOverrides = loadOverrides(),
+            eqEnabled = prefs.getBoolean(KEY_EQ_ENABLED, false),
+            eqPreset = prefs.getInt(KEY_EQ_PRESET, -1),
+            eqBandLevelsMb = loadEqBands(),
+            bassBoost = prefs.getInt(KEY_BASS, 0),
+            reverbPreset = prefs.getInt(KEY_REVERB, 0),
         )
     )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -76,19 +102,30 @@ class PlayerViewModel(
     val currsong = controller.currSong
 
     private var lastHistorySongId: Long? = null
+    private var sleepJob: Job? = null
+    private var sleepEndAtMs: Long? = null
+    private var sleepAtEndOfSong: Boolean = false
 
     init {
         observe(controller.currSong) { song ->
-            _uiState.value = _uiState.value.copy(currentSong = song)
-            if (song != null) recordHistory(song)
+            val applied = song?.let { applyOverride(it) }
+            _uiState.value = _uiState.value.copy(currentSong = applied)
+            if (applied != null) recordHistory(applied)
+            // end-of-current-song sleep timer
+            if (sleepAtEndOfSong && song == null) { /* handled on completion */ }
         }
-        observe(controller.isPlaying) { v -> _uiState.value = _uiState.value.copy(isPlaying = v) }
+        observe(controller.isPlaying) { v ->
+            _uiState.value = _uiState.value.copy(isPlaying = v)
+            // if we were waiting for end of song and playback stopped at end, trigger pause
+        }
         observe(controller.queue) { v -> _uiState.value = _uiState.value.copy(queue = v) }
         observe(controller.currentIndex) { v -> _uiState.value = _uiState.value.copy(currentIndex = v) }
         observe(controller.positionMs) { v -> _uiState.value = _uiState.value.copy(positionMs = v) }
         observe(controller.durationMs) { v -> _uiState.value = _uiState.value.copy(durationMs = v) }
         observe(controller.shuffle) { v -> _uiState.value = _uiState.value.copy(shuffle = v) }
         observe(controller.repeatMode) { v -> _uiState.value = _uiState.value.copy(repeatMode = v) }
+        // push saved EQ state to audio fx manager (will apply when session attaches)
+        syncEqToManager()
         refreshSongs()
     }
 
@@ -100,7 +137,7 @@ class PlayerViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             val loaded = withContext(Dispatchers.IO) { songRepo.getAllSongs() }
-            val sorted = applySort(loaded, _uiState.value.sortOption)
+            val sorted = applySort(applyOverridesToList(loaded), _uiState.value.sortOption)
             val history = resolveHistory(sorted)
             _uiState.value = _uiState.value.copy(songs = sorted, isLoading = false, recentlyPlayed = history)
         }
@@ -109,8 +146,8 @@ class PlayerViewModel(
     fun play(songId: Long) {
         val songs = _uiState.value.songs.ifEmpty {
             val loaded = songRepo.getAllSongs()
-            val sorted = applySort(loaded, _uiState.value.sortOption)
-            _uiState.value = _uiState.value.copy(songs = sorted)
+            val sorted = applySort(applyOverridesToList(loaded), _uiState.value.sortOption)
+            _uiState.value = _uiState.value.copy(songs = sorted, recentlyPlayed = resolveHistory(sorted))
             sorted
         }
         controller.playSong(songId, songs)
@@ -199,6 +236,14 @@ class PlayerViewModel(
         savePlaylists(next)
     }
 
+    /** Create a playlist and immediately include a song (used from Now Playing and the Songs list). */
+    fun createPlaylistWithSong(name: String, songId: Long) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val next = _uiState.value.playlists + Playlist(name = trimmed, songIds = listOf(songId))
+        savePlaylists(next)
+    }
+
     fun deletePlaylist(playlistId: Long) {
         savePlaylists(_uiState.value.playlists.filterNot { it.id == playlistId })
     }
@@ -261,6 +306,126 @@ class PlayerViewModel(
         SortOption.TITLE_DESC -> songs.sortedByDescending { it.title.lowercase() }
     }
 
+
+
+    private fun applyOverride(song: Song): Song {
+        val o = _uiState.value.songOverrides[song.id] ?: return song
+        return song.copy(title = o.title ?: song.title, artist = o.artist ?: song.artist, albumName = o.albumName ?: song.albumName)
+    }
+    private fun applyOverridesToList(list: List<Song>): List<Song> = list.map { applyOverride(it) }
+
+    fun refreshSongsPreserve() { refreshSongs() }
+
+    // --- Sleep timer ---
+    fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        val end = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
+        sleepEndAtMs = end
+        sleepAtEndOfSong = false
+        _uiState.value = _uiState.value.copy(sleepTimerEndMs = end, sleepTimerLabel = formatRemaining(end - System.currentTimeMillis()))
+        sleepJob = viewModelScope.launch {
+            while (isActive) {
+                val remain = (sleepEndAtMs ?: break) - System.currentTimeMillis()
+                if (remain <= 0) { controller.pause(); cancelSleepTimer(); break }
+                _uiState.value = _uiState.value.copy(sleepTimerEndMs = end, sleepTimerLabel = formatRemaining(remain))
+                delay(1000)
+            }
+        }
+    }
+    fun startSleepTimerEndOfSong() {
+        cancelSleepTimer()
+        sleepAtEndOfSong = true
+        _uiState.value = _uiState.value.copy(sleepTimerEndMs = -1L, sleepTimerLabel = "End of song")
+        // watch for track completion/transition
+        sleepJob = viewModelScope.launch {
+            var sawPlaying = false
+            val startId = controller.currSong.value?.id
+            while (isActive && sleepAtEndOfSong) {
+                val playing = controller.isPlaying.value
+                val curId = controller.currSong.value?.id
+                val pos = controller.positionMs.value
+                val dur = controller.durationMs.value
+                if (playing) sawPlaying = true
+                val ended = sawPlaying && !playing && curId == startId && dur > 0 && pos >= dur - 1500
+                val changed = sawPlaying && startId != null && curId != null && curId != startId
+                if (ended || changed) {
+                    controller.pause(); cancelSleepTimer(); break
+                }
+                delay(500)
+            }
+        }
+    }
+
+    private fun formatRemaining(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        val m = total / 60
+        val s = total % 60
+        return "%d:%02d".format(m, s)
+    }
+    fun cancelSleepTimer() {
+        sleepAtEndOfSong = false
+        sleepEndAtMs = null
+        sleepJob?.cancel(); sleepJob = null
+        _uiState.value = _uiState.value.copy(sleepTimerEndMs = null, sleepTimerLabel = null)
+    }
+
+    // --- Tag editor (app-local overrides) ---
+    fun updateSongOverride(songId: Long, title: String, artist: String, album: String) {
+        val clean = SongOverride(title = title.trim().ifEmpty { null }, artist = artist.trim().ifEmpty { null }, albumName = album.trim().ifEmpty { null })
+        val next = _uiState.value.songOverrides.toMutableMap()
+        if (clean.title == null && clean.artist == null && clean.albumName == null) next.remove(songId) else next[songId] = clean
+        _uiState.value = _uiState.value.copy(songOverrides = next)
+        persistOverrides(next)
+        // apply to current lists
+        val songs = applyOverridesToList(_uiState.value.songs)
+        val queue = applyOverridesToList(_uiState.value.queue)
+        val recent = applyOverridesToList(_uiState.value.recentlyPlayed)
+        val cur = _uiState.value.currentSong?.let { applyOverride(it) }
+        _uiState.value = _uiState.value.copy(songs = songs, queue = queue, recentlyPlayed = recent, currentSong = cur)
+        // keep active Media3 queue metadata/notification in sync
+        val edited = (queue.find { it.id == songId } ?: cur)
+        if (edited != null) controller.refreshCurrentMetadata(edited)
+    }
+
+    private fun persistOverrides(map: Map<Long, SongOverride>) {
+        val serializable = map.mapKeys { it.key.toString() }
+        prefs.edit().putString(KEY_OVERRIDES, gson.toJson(serializable)).apply()
+    }
+    private fun loadOverrides(): Map<Long, SongOverride> {
+        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return emptyMap()
+        return runCatching {
+            val type = object : TypeToken<Map<String, SongOverride>>() {}.type
+            val m: Map<String, SongOverride> = gson.fromJson(raw, type) ?: emptyMap()
+            m.mapNotNull { (k,v) -> k.toLongOrNull()?.let { it to v } }.toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    // --- Themes / skin ---
+    fun setThemeMode(mode: ThemeMode) { _uiState.value = _uiState.value.copy(themeMode = mode); prefs.edit().putString(KEY_THEME_MODE, mode.name).apply() }
+    fun setSkin(skin: PlayerSkin) { _uiState.value = _uiState.value.copy(skin = skin); prefs.edit().putString(KEY_SKIN, skin.name).apply() }
+    private fun loadThemeMode(): ThemeMode = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)!!) }.getOrDefault(ThemeMode.DARK)
+    private fun loadSkin(): PlayerSkin = runCatching { PlayerSkin.valueOf(prefs.getString(KEY_SKIN, PlayerSkin.AMBIENT.name)!!) }.getOrDefault(PlayerSkin.AMBIENT)
+
+    // --- Equalizer ---
+    fun setEqEnabled(enabled: Boolean) { _uiState.value = _uiState.value.copy(eqEnabled = enabled); prefs.edit().putBoolean(KEY_EQ_ENABLED, enabled).apply(); syncEqToManager() }
+    fun setEqPreset(preset: Int) { _uiState.value = _uiState.value.copy(eqPreset = preset); prefs.edit().putInt(KEY_EQ_PRESET, preset).apply(); syncEqToManager() }
+    fun setEqBand(band: Int, levelMb: Int) {
+        val list = _uiState.value.eqBandLevelsMb.toMutableList(); while (list.size <= band) list.add(0); list[band] = levelMb
+        _uiState.value = _uiState.value.copy(eqBandLevelsMb = list, eqPreset = -1)
+        prefs.edit().putString(KEY_EQ_BANDS, gson.toJson(list)).putInt(KEY_EQ_PRESET, -1).apply(); syncEqToManager()
+    }
+    fun setBassBoost(value: Int) { _uiState.value = _uiState.value.copy(bassBoost = value.coerceIn(0,1000)); prefs.edit().putInt(KEY_BASS, value.coerceIn(0,1000)).apply(); syncEqToManager() }
+    fun setReverbPreset(value: Int) { _uiState.value = _uiState.value.copy(reverbPreset = value); prefs.edit().putInt(KEY_REVERB, value).apply(); syncEqToManager() }
+    private fun loadEqBands(): List<Int> { val raw = prefs.getString(KEY_EQ_BANDS, null) ?: return emptyList(); return runCatching { val t=object: TypeToken<List<Int>>(){}.type; (gson.fromJson(raw,t) as? List<Int>) ?: emptyList() }.getOrDefault(emptyList()) }
+    private fun syncEqToManager() {
+        val s = _uiState.value
+        AudioFxManager.applyState(com.example.mymusic.player.EqState(enabled=s.eqEnabled, bandLevelsMb=s.eqBandLevelsMb, preset=s.eqPreset, bassBoost=s.bassBoost, reverbPreset=s.reverbPreset.toShort()))
+    }
+
+    fun refreshEqFromManager() {
+        _uiState.value = _uiState.value.copy(eqBandLevelsMb = AudioFxManager.state.bandLevelsMb, eqPreset = AudioFxManager.state.preset)
+    }
+
     override fun onCleared() {
         controller.release()
         super.onCleared()
@@ -272,6 +437,14 @@ class PlayerViewModel(
         private const val KEY_SORT = "sort_option"
         private const val KEY_HISTORY = "recently_played_ids"
         private const val KEY_PLAYLISTS = "playlists_json"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_SKIN = "player_skin"
+        private const val KEY_OVERRIDES = "song_overrides_json"
+        private const val KEY_EQ_ENABLED = "eq_enabled"
+        private const val KEY_EQ_PRESET = "eq_preset"
+        private const val KEY_EQ_BANDS = "eq_bands_json"
+        private const val KEY_BASS = "eq_bass"
+        private const val KEY_REVERB = "eq_reverb"
         const val HISTORY_LIMIT = 150
     }
 }

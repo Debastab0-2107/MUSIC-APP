@@ -183,6 +183,29 @@ class PlaybackController(
         _positionMs.value = target
     }
 
+    fun refreshCurrentMetadata(song: Song) {
+        // Update queue metadata (and notification) after a local tag edit, without restarting playback.
+        val c = controller ?: return
+        val q = _queue.value.map { if (it.id == song.id) song else it }
+        _queue.value = q
+        songById = q.associateBy { it.id }
+        val mediaIndex = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == song.id.toString() }
+        if (mediaIndex != null) {
+            val wasCurrent = c.currentMediaItemIndex == mediaIndex
+            val pos = c.currentPosition
+            val play = c.isPlaying
+            c.replaceMediaItem(mediaIndex, song.toMediaItem(context))
+            if (wasCurrent) {
+                // keep position/state stable
+                c.seekTo(mediaIndex, pos)
+                if (play) c.play()
+                _currSong.value = song
+            }
+        } else if (_currSong.value?.id == song.id) {
+            _currSong.value = song
+        }
+    }
+
     fun next() {
         withController { c ->
             if (c.hasNextMediaItem()) c.seekToNextMediaItem() else if (_queue.value.isNotEmpty()) {

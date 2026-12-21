@@ -72,7 +72,13 @@ class MainActivity : ComponentActivity() {
         ensureAudioPermission()
         ensureNotificationPermission()
         setContent {
-            MyMusicTheme(darkTheme = true, dynamicColor = false) {
+            val uiState by playerViewModel.uiState.collectAsState()
+            val dark = when (uiState.themeMode) {
+                com.example.mymusic.ui.ThemeMode.DARK -> true
+                com.example.mymusic.ui.ThemeMode.LIGHT -> false
+                com.example.mymusic.ui.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            MyMusicTheme(darkTheme = dark, dynamicColor = false) {
                 MyMusicApp(
                     playerViewModel = playerViewModel,
                     openPlayerInitially = openPlayerOnStart.value,
@@ -211,6 +217,7 @@ fun MyMusicApp(
                     },
                     onSortChange = { playerViewModel.setSort(it) },
                     onCreatePlaylist = { playerViewModel.createPlaylist(it) },
+                    onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
                     onDeletePlaylist = { playerViewModel.deletePlaylist(it) },
                     onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
                     onRemoveFromPlaylist = { pid, sid -> playerViewModel.removeFromPlaylist(pid, sid) },
@@ -240,7 +247,20 @@ fun MyMusicApp(
                     onToggleShuffle = { playerViewModel.toggleShuffle() },
                     onCycleRepeat = { playerViewModel.cycleRepeat() },
                     onSelectFace = { playerViewModel.setFace(it) },
-                    onPlayFromQueue = { index -> playerViewModel.playAtQueueIndex(index) }
+                    onPlayFromQueue = { index -> playerViewModel.playAtQueueIndex(index) },
+                    onSetEqEnabled = { playerViewModel.setEqEnabled(it) },
+                    onSetEqPreset = { playerViewModel.setEqPreset(it) },
+                    onSetEqBand = { b, v -> playerViewModel.setEqBand(b, v) },
+                    onSetBassBoost = { playerViewModel.setBassBoost(it) },
+                    onSetReverb = { playerViewModel.setReverbPreset(it) },
+                    onStartSleepTimer = { playerViewModel.startSleepTimer(it) },
+                    onStartSleepEndOfSong = { playerViewModel.startSleepTimerEndOfSong() },
+                    onCancelSleepTimer = { playerViewModel.cancelSleepTimer() },
+                    onSaveTagEdit = { id, t, a, al -> playerViewModel.updateSongOverride(id, t, a, al) },
+                    onSetThemeMode = { playerViewModel.setThemeMode(it) },
+                    onSetSkin = { playerViewModel.setSkin(it) },
+                    onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
+                    onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) }
                 )
             }
         }
