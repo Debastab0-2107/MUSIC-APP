@@ -1,78 +1,88 @@
 package com.example.mymusic.ui
-import android.content.ContentUris
+
 import android.content.Context
-import android.net.Uri
 import android.provider.MediaStore
 import com.example.mymusic.Song
-
-//<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/> // dependency ,add in manifest
-//MediaStore is a sorta inbuilt database that has access to all files in android.
-//      if an file needed from device(mostly media)
 
 class SongRepository(private val context: Context) {
 
     fun getAllSongs(): List<Song> {
         val songs = mutableListOf<Song>()
 
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DATE_ADDED
+        )
+
         val cursor = context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM_ID
-            ),
+            projection,
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
-            null // "${MediaStore.Audio.Media.ARTIST} ASC"// sorts asc /!\never tried
+            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
         )
 
         cursor?.use {
-            val idCol     :Int = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleCol  :Int = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol :Int = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val AlbumCol  :Int = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val idCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val durationCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val albumNameCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val dateAddedCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
-            while(it.moveToNext()){
-                val id     :Long   = it.getLong(idCol)
-                val title  :String = it.getString(titleCol)
-                val artist :String = it.getString(artistCol)
-                val albumid:Long   = it.getLong(AlbumCol)
-
-                songs.add( Song( id, title, artist, albumid ))
+            while (it.moveToNext()) {
+                songs.add(
+                    Song(
+                        id = it.getLong(idCol),
+                        title = it.getString(titleCol) ?: "Unknown Title",
+                        artist = it.getString(artistCol) ?: "Unknown Artist",
+                        albumid = it.getLong(albumCol),
+                        durationMs = it.getLong(durationCol),
+                        albumName = it.getString(albumNameCol) ?: "",
+                        dateAddedSec = it.getLong(dateAddedCol)
+                    )
+                )
             }
         }
         return songs
     }
 
-    // query ( FROM __, SELECT __ '*'==null,WHERE __<=> ?, the array value of '?'s , ORDER BY(__) )
     fun getSongById(songId: Long): Song? {
-
+        val projection = arrayOf(
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DATE_ADDED
+        )
         val cursor = context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(
-                MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM_ID
-            ),
-            "${MediaStore.Audio.Media._ID} =?" ,
+            projection,
+            "${MediaStore.Audio.Media._ID} = ?",
             arrayOf(songId.toString()),
             null
         )
 
-        cursor?.use{
-            if (it.moveToFirst()){
+        cursor?.use {
+            if (it.moveToFirst()) {
                 return Song(
-                    id     =  songId,
-                    title  =  it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)),
-                    artist =  it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)),
-                   // albumArtUri = getAlbumArtUri(songId)
-                    albumid = it.getLong(it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID))
+                    id = songId,
+                    title = it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)) ?: "Unknown Title",
+                    artist = it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)) ?: "Unknown Artist",
+                    albumid = it.getLong(it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)),
+                    durationMs = it.getLong(it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)),
+                    albumName = it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)) ?: "",
+                    dateAddedSec = it.getLong(it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED))
                 )
             }
         }
-
         return null
     }
-
 }

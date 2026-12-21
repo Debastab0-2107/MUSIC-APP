@@ -8,22 +8,24 @@ data class Song(
     val id: Long,
     val title: String,
     val artist: String,
-    //val duration: Int?,
-    val albumid : Long?
-){
+    val albumid: Long?,
+    val durationMs: Long = 0L,
+    val albumName: String = "",
+    val dateAddedSec: Long = 0L
+) {
     fun getUri(): Uri {
         return ContentUris.withAppendedId(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             id
         )
     }
+
     fun getAlbumArtUri(): Uri? {
         return albumid?.let {
-             ContentUris.withAppendedId(
+            ContentUris.withAppendedId(
                 MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
                 it
             )
         }
-
     }
 }
