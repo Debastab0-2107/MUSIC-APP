@@ -169,6 +169,25 @@ class PlayerViewModel(
     fun toggleShuffle() = controller.toggleShuffle()
     fun cycleRepeat() = controller.cycleRepeat()
 
+    fun playLater(song: Song) = controller.playLater(song)
+
+    /** Removes a deleted song from the library, queue, favourites, playlists and history. */
+    fun onSongDeleted(songId: Long) {
+        controller.removeSong(songId)
+        val s = _uiState.value
+        val favorites = s.favoriteIds - songId
+        prefs.edit()
+            .putStringSet(KEY_FAVORITES, favorites.map { it.toString() }.toSet())
+            .putString(KEY_HISTORY, gson.toJson(loadHistoryIds() - songId))
+            .apply()
+        _uiState.value = s.copy(
+            songs = s.songs.filterNot { it.id == songId },
+            recentlyPlayed = s.recentlyPlayed.filterNot { it.id == songId },
+            favoriteIds = favorites
+        )
+        savePlaylists(s.playlists.map { p -> p.copy(songIds = p.songIds.filterNot { it == songId }) })
+    }
+
     fun setFace(face: NowPlayingFace) {
         _uiState.value = _uiState.value.copy(nowPlayingFace = face)
         prefs.edit().putString(KEY_FACE, face.name).apply()
@@ -408,7 +427,11 @@ class PlayerViewModel(
 
     // --- Equalizer ---
     fun setEqEnabled(enabled: Boolean) { _uiState.value = _uiState.value.copy(eqEnabled = enabled); prefs.edit().putBoolean(KEY_EQ_ENABLED, enabled).apply(); syncEqToManager() }
-    fun setEqPreset(preset: Int) { _uiState.value = _uiState.value.copy(eqPreset = preset); prefs.edit().putInt(KEY_EQ_PRESET, preset).apply(); syncEqToManager() }
+    fun setEqPreset(preset: Int) { _uiState.value = _uiState.value.copy(eqPreset = preset); prefs.edit().putInt(KEY_EQ_PRESET, preset).apply(); syncEqToManager()
+        val levels = AudioFxManager.state.bandLevelsMb
+        _uiState.value = _uiState.value.copy(eqBandLevelsMb = levels)
+        prefs.edit().putString(KEY_EQ_BANDS, gson.toJson(levels)).apply()
+    }
     fun setEqBand(band: Int, levelMb: Int) {
         val list = _uiState.value.eqBandLevelsMb.toMutableList(); while (list.size <= band) list.add(0); list[band] = levelMb
         _uiState.value = _uiState.value.copy(eqBandLevelsMb = list, eqPreset = -1)

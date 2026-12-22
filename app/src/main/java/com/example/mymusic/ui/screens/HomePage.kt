@@ -1,5 +1,9 @@
 ﻿package com.example.mymusic.ui.screens
 
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -132,6 +136,8 @@ fun HomeScreen(
             }
         }
         Spacer(Modifier.height(4.dp))
+        LibraryCards(onTabSelect)
+        Spacer(Modifier.height(6.dp))
 
         ScrollableTabRow(
             selectedTabIndex = LibraryTab.entries.indexOf(selectedTab),
@@ -281,6 +287,33 @@ fun HomeScreen(
 }
 
 @Composable
+private fun LibraryCards(onTabSelect: (LibraryTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        LibraryCard("Favourites", Icons.Default.Favorite, Color(0xFF4A1F33), Color(0xFFB0426B), Modifier.weight(1f)) { onTabSelect(LibraryTab.FAVORITES) }
+        LibraryCard("Playlists", Icons.AutoMirrored.Filled.QueueMusic, Color(0xFF16303A), Color(0xFF45788F), Modifier.weight(1f)) { onTabSelect(LibraryTab.PLAYLISTS) }
+        LibraryCard("Recent", Icons.Default.History, Color(0xFF241F4C), Color(0xFF5B4EA8), Modifier.weight(1f)) { onTabSelect(LibraryTab.RECENT) }
+    }
+}
+
+@Composable
+private fun LibraryCard(label: String, icon: ImageVector, start: Color, end: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.horizontalGradient(listOf(start, end)))
+            .clickable(onClick = onClick)
+            .padding(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
 fun SongList(
     songs: List<Song>,
     currentSongId: Long?,
@@ -378,26 +411,18 @@ fun SongRow(
                 letterSpacing = 0.6.sp
             )
         }
-        if (onAddToPlaylist != null || onCreatePlaylistWithSong != null) {
-            Box {
-                IconButton(onClick = { showRowMenu = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = showRowMenu, onDismissRequest = { showRowMenu = false }) {
-                    if (onAddToPlaylist != null) {
-                        DropdownMenuItem(
-                            text = { Text("Add to playlist") },
-                            onClick = { showRowMenu = false; onAddToPlaylist() }
-                        )
-                    }
-                    if (onCreatePlaylistWithSong != null) {
-                        DropdownMenuItem(
-                            text = { Text("Create playlist with this song") },
-                            onClick = { showRowMenu = false; onCreatePlaylistWithSong() }
-                        )
-                    }
-                }
-            }
+        IconButton(onClick = { showRowMenu = true }, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+        }
+        if (showRowMenu) {
+            SongMenuSheet(
+                song = song,
+                onDismiss = { showRowMenu = false },
+                onAddToPlaylist = onAddToPlaylist,
+                items = listOfNotNull(
+                    onCreatePlaylistWithSong?.let { SheetItem(Icons.Default.Add, "New playlist with this song", it) }
+                )
+            )
         }
         if (onRemoveFromPlaylist != null) {
             IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(36.dp)) {

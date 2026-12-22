@@ -2,7 +2,6 @@ package com.example.mymusic.ui
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -206,6 +205,40 @@ class PlaybackController(
         }
     }
 
+    /** Adds a song to the end of the queue without interrupting what is playing. */
+    fun playLater(song: Song) {
+        withController { c ->
+            if (c.mediaItemCount == 0) { setQueue(listOf(song), 0); return@withController }
+            if (c.currentMediaItem?.mediaId == song.id.toString()) return@withController
+            songById = songById + (song.id to song)
+            val list = _queue.value.toMutableList()
+            val old = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == song.id.toString() }
+            list.removeAll { it.id == song.id }
+            list.add(song)
+            _queue.value = list
+            if (old != null) c.removeMediaItem(old)
+            c.addMediaItem(song.toMediaItem(context))
+            syncCurrentFromPlayer()
+        }
+    }
+
+    /** Takes a deleted song out of the queue. */
+    fun removeSong(songId: Long) {
+        _queue.value = _queue.value.filterNot { it.id == songId }
+        songById = songById - songId
+        withController { c ->
+            for (i in c.mediaItemCount - 1 downTo 0) {
+                if (c.getMediaItemAt(i).mediaId == songId.toString()) c.removeMediaItem(i)
+            }
+            if (c.mediaItemCount == 0) {
+                _currSong.value = null
+                _currentIndex.value = -1
+                _positionMs.value = 0L
+                _durationMs.value = 0L
+            } else syncCurrentFromPlayer()
+        }
+    }
+
     fun next() {
         withController { c ->
             if (c.hasNextMediaItem()) c.seekToNextMediaItem() else if (_queue.value.isNotEmpty()) {
@@ -305,8 +338,8 @@ class PlaybackController(
 enum class RepeatMode { OFF, ALL, ONE }
 
 private fun Song.toMediaItem(context: Context): MediaItem {
-    val fallback = ArtworkResolver.fallbackFor(this)
-    val artUri = getAlbumArtUri() ?: Uri.parse("android.resource://" + context.packageName + "/" + fallback)
+    // PlaybackService reads the cover from the song file (see SongArtLoader).
+    val artUri = getUri()
     val meta = MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(artist)

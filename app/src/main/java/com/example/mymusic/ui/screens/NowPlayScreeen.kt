@@ -1,5 +1,11 @@
 package com.example.mymusic.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -199,7 +205,8 @@ fun NowPlayScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -209,6 +216,7 @@ fun NowPlayScreen(
                     IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
+                    Spacer(Modifier.width(48.dp))
                     Text(
                         text = "Now Playing",
                         color = Color.White.copy(alpha = 0.78f),
@@ -218,25 +226,26 @@ fun NowPlayScreen(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center
                     )
-                    IconButton(onClick = { showMore = true }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { showQueue = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = { showMore = true },
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                    ) {
                         Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = Color.White)
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    val sleepLabel = uiState.sleepTimerLabel
-                    if (sleepLabel != null) {
-                        Text("Sleep: $sleepLabel", color = Color(0xFFFFD59A), fontSize = 11.sp, modifier = Modifier.padding(end = 10.dp))
-                    }
-                    Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showQueue = true }.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Text("Queue", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                    }
+                uiState.sleepTimerLabel?.let {
+                    Text("Sleep: $it", color = Color(0xFFFFD59A), fontSize = 11.sp)
                 }
 
                 Spacer(Modifier.height(6.dp))
                 FaceSelector(selected = uiState.nowPlayingFace, onSelect = onSelectFace)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
 
-                Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.12f), contentAlignment = Alignment.Center) {
                     when (uiState.nowPlayingFace) {
                         NowPlayingFace.CASSETTE -> CassetteFace(artModel = artModel, fallbackRes = fallbackRes, isPlaying = isPlaying)
                         NowPlayingFace.CD -> CdFace(
@@ -256,7 +265,7 @@ fun NowPlayScreen(
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(8.dp))
 
                 Text(
                     text = song?.title ?: "No song selected",
@@ -279,14 +288,14 @@ fun NowPlayScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(4.dp))
                 SongProgress(positionMs = uiState.positionMs, durationMs = uiState.durationMs, onSeek = onSeek)
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(formatDuration(uiState.positionMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     Text(formatDuration(uiState.durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     PlaybackControl(onClick = onToggleShuffle, icon = Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (uiState.shuffle) Color.White else Color.White.copy(alpha = 0.45f))
                     PlaybackControl(onClick = onPrevious, icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous")
@@ -320,24 +329,20 @@ fun NowPlayScreen(
     }
 
     if (showMore) {
-        AlertDialog(
-            onDismissRequest = { showMore = false },
-            containerColor = Color(0xFF1D1F24),
-            title = { Text("Options", color = Color.White) },
-            text = {
-                Column {
-                    DialogAction("Edit song info / tags") { showMore = false; showTagEdit = true }
-                    DialogAction("Equalizer & sound") { showMore = false; showEq = true }
-                    DialogAction("Sleep timer") { showMore = false; showSleep = true }
-                    DialogAction("Theme & skin") { showMore = false; showTheme = true }
-                    if (song != null) {
-                        DialogAction("Add to playlist") { showMore = false; showPlaylistPicker = true }
-                        DialogAction("Create playlist with this song") { showMore = false; showCreatePlaylistForCurrent = true; newPlaylistName = "" }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showMore = false }) { Text("Close") } }
+        val options = buildList {
+            if (song != null) add(SheetItem(Icons.Default.Edit, "Edit song info") { showTagEdit = true })
+            add(SheetItem(Icons.Default.GraphicEq, "Equalizer and sound") { showEq = true })
+            add(SheetItem(Icons.Default.Timer, "Sleep timer") { showSleep = true })
+            add(SheetItem(Icons.Default.Palette, "Theme and skin") { showTheme = true })
+            if (song != null) add(SheetItem(Icons.Default.AddCircle, "New playlist with this song") {
+                newPlaylistName = ""; showCreatePlaylistForCurrent = true
+            })
+        }
+        SongMenuSheet(
+            song = song,
+            onDismiss = { showMore = false },
+            onAddToPlaylist = { showPlaylistPicker = true },
+            items = options
         )
     }
 
@@ -549,7 +554,7 @@ internal fun CassetteFace(artModel: Any, fallbackRes: Int, isPlaying: Boolean) {
     }
 
     // Same proportions as module.png (1714 x 1801), so the fractions below line up with the shell.
-    BoxWithConstraints(Modifier.fillMaxSize().aspectRatio(1714f / 1801f)) {
+    BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1714f / 1801f, matchHeightConstraintsFirst = true)) {
         val w = maxWidth
         val h = maxHeight
 
@@ -762,14 +767,7 @@ internal fun CdFace(
             if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
             "Repeat", onRepeat)
 
-        // Info button.
-        Box(
-            Modifier.at(u, 540f, 380f, 30f, 30f).clip(CircleShape).background(dark)
-                .clickable(onClickLabel = "Song info", onClick = onInfo),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("i", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-        }
+        DeckButton(u, 540f, 380f, 30f, 30f, dark, Color.White, Icons.Default.Info, "Song info", onInfo, CircleShape)
         DeckButton(u, 590f, 380f, 30f, 30f, dark, Color.White, Icons.Default.Tune, "Equalizer", onEqualizer, CircleShape)
 
         DeckButton(u, 535f, 423f, 37f, 24f, Color(0xFFD9454B), Color.White, Icons.Default.Stop, "Stop", onStop)
@@ -877,6 +875,11 @@ private fun QueueSheet(queue: List<Song>, currentIndex: Int, isPlaying: Boolean,
                             Text(song.artist.ifBlank { "Unknown Artist" }, color = Color.White.copy(alpha = 0.58f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                         }
                         if (active) Text(if (isPlaying) "Playing" else "Paused", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                        }
+                        if (menu) SongMenuSheet(song = song, onDismiss = { menu = false })
                     }
                 }
             }
@@ -948,85 +951,3 @@ private fun dialogFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color(0xFF23252A),
     unfocusedContainerColor = Color(0xFF23252A)
 )
-
-@Composable
-private fun EqualizerSheet(
-    state: com.example.mymusic.ui.PlayerUiState,
-    onDismiss: () -> Unit,
-    onSetEnabled: (Boolean) -> Unit,
-    onSetPreset: (Int) -> Unit,
-    onSetBand: (Int, Int) -> Unit,
-    onSetBass: (Int) -> Unit,
-    onSetReverb: (Int) -> Unit
-) {
-    val bandCount = com.example.mymusic.player.AudioFxManager.bandCount
-    val range = com.example.mymusic.player.AudioFxManager.bandLevelRange
-    val freqs = com.example.mymusic.player.AudioFxManager.centerFreqsHz
-    val presets = com.example.mymusic.player.AudioFxManager.presets
-    val available = com.example.mymusic.player.AudioFxManager.available
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1D1F24),
-        title = { IconTitle(Icons.Default.GraphicEq, "Equalizer") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFFFFD59A), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Enable EQ", color = Color.White, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onSetEnabled(!state.eqEnabled) }) { Text(if (state.eqEnabled) "ON" else "OFF") }
-                }
-                if (!available) {
-                    Text("Audio effects not available on this device/session yet. Play a song, then reopen.", color = Color(0xFFFFCC80), fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Presets", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                Spacer(Modifier.height(6.dp))
-                LazyRowLike(items = listOf("Custom" to -1) + presets.mapIndexed { i, n -> n to i }, selected = state.eqPreset) { (name, idx) ->
-                    val sel = state.eqPreset == idx
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(999.dp)).background(if (sel) Color.White.copy(alpha=0.18f) else Color.White.copy(alpha=0.07f)).clickable { onSetPreset(idx) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(name, color = Color.White, fontSize = 11.sp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Bands", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                val count = if (bandCount > 0) bandCount else state.eqBandLevelsMb.size.coerceAtLeast(5)
-                for (i in 0 until count) {
-                    val level = state.eqBandLevelsMb.getOrNull(i) ?: 0
-                    val label = freqs.getOrNull(i)?.let { if (it >= 1000) (it/1000).toString() + "kHz" else it.toString() + "Hz" } ?: ("Band " + (i+1))
-                    Text(label + "  " + level + " mB", color = Color.White.copy(alpha=0.65f), fontSize = 11.sp)
-                    Slider(
-                        value = level.toFloat(),
-                        onValueChange = { onSetBand(i, it.toInt()) },
-                        valueRange = range.first.toFloat()..range.second.toFloat()
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("Bass boost: " + state.bassBoost + "/1000", color = Color.White.copy(alpha=0.8f), fontSize = 13.sp)
-                Slider(value = state.bassBoost.toFloat(), onValueChange = { onSetBass(it.toInt()) }, valueRange = 0f..1000f)
-                Text("Reverb", color = Color.White.copy(alpha=0.8f), fontSize = 13.sp)
-                val reverbs = listOf("None" to 0, "LargeHall" to 5, "MediumHall" to 4, "Plate" to 1, "MediumRoom" to 2, "LargeRoom" to 3, "SmallRoom" to 6)
-                LazyRowLike(items = reverbs, selected = state.reverbPreset) { (name, v) ->
-                    val sel = state.reverbPreset == v
-                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(999.dp)).background(if (sel) Color.White.copy(alpha=0.18f) else Color.White.copy(alpha=0.07f)).clickable { onSetReverb(v) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(name, color = Color.White, fontSize = 11.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        dismissButton = {}
-    )
-}
-
-@Composable
-private fun <T> LazyRowLike(items: List<T>, selected: Int, content: @Composable (T) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-    ) {
-        items.forEach { content(it) }
-    }
-}

@@ -1,5 +1,8 @@
 package com.example.mymusic
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.mymusic.ui.screens.LocalSongActions
+import com.example.mymusic.ui.screens.rememberSongActions
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -150,118 +153,125 @@ fun MyMusicApp(
 
     val showChrome = currentRoute != Routes.PLAYER
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color(0xFF0F1012),
-        bottomBar = {
-            if (showChrome) {
-                Column {
-                    MiniPlayerBar(
-                        song = uiState.currentSong,
-                        isPlaying = uiState.isPlaying,
-                        onPlayPause = { playerViewModel.togglePlayPause() },
-                        onOpenPlayer = {
-                            if (uiState.currentSong != null) {
-                                navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+    val songActions = rememberSongActions(
+        onPlayLater = { playerViewModel.playLater(it) },
+        onDeleted = { playerViewModel.onSongDeleted(it) }
+    )
+
+    CompositionLocalProvider(LocalSongActions provides songActions) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color(0xFF0F1012),
+            bottomBar = {
+                if (showChrome) {
+                    Column {
+                        MiniPlayerBar(
+                            song = uiState.currentSong,
+                            isPlaying = uiState.isPlaying,
+                            onPlayPause = { playerViewModel.togglePlayPause() },
+                            onOpenPlayer = {
+                                if (uiState.currentSong != null) {
+                                    navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+                                }
                             }
+                        )
+                        NavigationBar(
+                            containerColor = Color(0xFF141518),
+                            tonalElevation = 0.dp
+                        ) {
+                            NavigationBarItem(
+                                selected = currentRoute == Routes.LIBRARY,
+                                onClick = {
+                                    navCtrl.navigate(Routes.LIBRARY) {
+                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(Icons.Default.Home, contentDescription = "Library") },
+                                label = { Text("Library") },
+                                colors = navColors()
+                            )
+                            NavigationBarItem(
+                                selected = currentRoute == Routes.SEARCH,
+                                onClick = {
+                                    navCtrl.navigate(Routes.SEARCH) {
+                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                                label = { Text("Search") },
+                                colors = navColors()
+                            )
                         }
-                    )
-                    NavigationBar(
-                        containerColor = Color(0xFF141518),
-                        tonalElevation = 0.dp
-                    ) {
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.LIBRARY,
-                            onClick = {
-                                navCtrl.navigate(Routes.LIBRARY) {
-                                    popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(Icons.Default.Home, contentDescription = "Library") },
-                            label = { Text("Library") },
-                            colors = navColors()
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.SEARCH,
-                            onClick = {
-                                navCtrl.navigate(Routes.SEARCH) {
-                                    popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                            label = { Text("Search") },
-                            colors = navColors()
-                        )
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navCtrl,
-            startDestination = Routes.LIBRARY,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(Routes.LIBRARY) {
-                HomeScreen(
-                    uiState = uiState,
-                    selectedTab = playerViewModel.selectedTab.collectAsState().value,
-                    onTabSelect = { playerViewModel.selectTab(it) },
-                    onSongClick = { song, list ->
-                        playerViewModel.playFromList(song.id, list)
-                        navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
-                    },
-                    onSortChange = { playerViewModel.setSort(it) },
-                    onCreatePlaylist = { playerViewModel.createPlaylist(it) },
-                    onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
-                    onDeletePlaylist = { playerViewModel.deletePlaylist(it) },
-                    onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
-                    onRemoveFromPlaylist = { pid, sid -> playerViewModel.removeFromPlaylist(pid, sid) },
-                    songsInPlaylist = { playerViewModel.songsInPlaylist(it) }
-                )
-            }
-            composable(Routes.SEARCH) {
-                SearchScreen(
-                    songs = uiState.songs,
-                    currentSongId = uiState.currentSong?.id,
-                    isPlaying = uiState.isPlaying,
-                    onSongClick = { song ->
-                        playerViewModel.play(song.id)
-                        navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
-                    }
-                )
-            }
-            composable(Routes.PLAYER) {
-                NowPlayScreen(
-                    uiState = uiState,
-                    onBack = { navCtrl.popBackStack() },
-                    onPlayPause = { playerViewModel.togglePlayPause() },
-                    onNext = { playerViewModel.next() },
-                    onPrevious = { playerViewModel.previous() },
-                    onSeek = { playerViewModel.seekTo(it) },
-                    onToggleFavorite = { songId -> playerViewModel.toggleFavorite(songId) },
-                    onToggleShuffle = { playerViewModel.toggleShuffle() },
-                    onCycleRepeat = { playerViewModel.cycleRepeat() },
-                    onSelectFace = { playerViewModel.setFace(it) },
-                    onPlayFromQueue = { index -> playerViewModel.playAtQueueIndex(index) },
-                    onSetEqEnabled = { playerViewModel.setEqEnabled(it) },
-                    onSetEqPreset = { playerViewModel.setEqPreset(it) },
-                    onSetEqBand = { b, v -> playerViewModel.setEqBand(b, v) },
-                    onSetBassBoost = { playerViewModel.setBassBoost(it) },
-                    onSetReverb = { playerViewModel.setReverbPreset(it) },
-                    onStartSleepTimer = { playerViewModel.startSleepTimer(it) },
-                    onStartSleepEndOfSong = { playerViewModel.startSleepTimerEndOfSong() },
-                    onCancelSleepTimer = { playerViewModel.cancelSleepTimer() },
-                    onSaveTagEdit = { id, t, a, al -> playerViewModel.updateSongOverride(id, t, a, al) },
-                    onSetThemeMode = { playerViewModel.setThemeMode(it) },
-                    onSetSkin = { playerViewModel.setSkin(it) },
-                    onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
-                    onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) }
-                )
+        ) { innerPadding ->
+            NavHost(
+                navController = navCtrl,
+                startDestination = Routes.LIBRARY,
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable(Routes.LIBRARY) {
+                    HomeScreen(
+                        uiState = uiState,
+                        selectedTab = playerViewModel.selectedTab.collectAsState().value,
+                        onTabSelect = { playerViewModel.selectTab(it) },
+                        onSongClick = { song, list ->
+                            playerViewModel.playFromList(song.id, list)
+                            navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+                        },
+                        onSortChange = { playerViewModel.setSort(it) },
+                        onCreatePlaylist = { playerViewModel.createPlaylist(it) },
+                        onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
+                        onDeletePlaylist = { playerViewModel.deletePlaylist(it) },
+                        onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
+                        onRemoveFromPlaylist = { pid, sid -> playerViewModel.removeFromPlaylist(pid, sid) },
+                        songsInPlaylist = { playerViewModel.songsInPlaylist(it) }
+                    )
+                }
+                composable(Routes.SEARCH) {
+                    SearchScreen(
+                        songs = uiState.songs,
+                        currentSongId = uiState.currentSong?.id,
+                        isPlaying = uiState.isPlaying,
+                        onSongClick = { song ->
+                            playerViewModel.play(song.id)
+                            navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+                        }
+                    )
+                }
+                composable(Routes.PLAYER) {
+                    NowPlayScreen(
+                        uiState = uiState,
+                        onBack = { navCtrl.popBackStack() },
+                        onPlayPause = { playerViewModel.togglePlayPause() },
+                        onNext = { playerViewModel.next() },
+                        onPrevious = { playerViewModel.previous() },
+                        onSeek = { playerViewModel.seekTo(it) },
+                        onToggleFavorite = { songId -> playerViewModel.toggleFavorite(songId) },
+                        onToggleShuffle = { playerViewModel.toggleShuffle() },
+                        onCycleRepeat = { playerViewModel.cycleRepeat() },
+                        onSelectFace = { playerViewModel.setFace(it) },
+                        onPlayFromQueue = { index -> playerViewModel.playAtQueueIndex(index) },
+                        onSetEqEnabled = { playerViewModel.setEqEnabled(it) },
+                        onSetEqPreset = { playerViewModel.setEqPreset(it) },
+                        onSetEqBand = { b, v -> playerViewModel.setEqBand(b, v) },
+                        onSetBassBoost = { playerViewModel.setBassBoost(it) },
+                        onSetReverb = { playerViewModel.setReverbPreset(it) },
+                        onStartSleepTimer = { playerViewModel.startSleepTimer(it) },
+                        onStartSleepEndOfSong = { playerViewModel.startSleepTimerEndOfSong() },
+                        onCancelSleepTimer = { playerViewModel.cancelSleepTimer() },
+                        onSaveTagEdit = { id, t, a, al -> playerViewModel.updateSongOverride(id, t, a, al) },
+                        onSetThemeMode = { playerViewModel.setThemeMode(it) },
+                        onSetSkin = { playerViewModel.setSkin(it) },
+                        onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
+                        onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) }
+                    )
+                }
             }
         }
     }

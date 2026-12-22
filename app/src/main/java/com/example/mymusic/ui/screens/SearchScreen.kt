@@ -1,5 +1,6 @@
 ﻿package com.example.mymusic.ui.screens
 
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -60,8 +61,8 @@ fun SearchScreen(
         if (q.isEmpty()) songs
         else songs.filter {
             it.title.lowercase(Locale.getDefault()).contains(q) ||
-                it.artist.lowercase(Locale.getDefault()).contains(q) ||
-                it.albumName.lowercase(Locale.getDefault()).contains(q)
+                    it.artist.lowercase(Locale.getDefault()).contains(q) ||
+                    it.albumName.lowercase(Locale.getDefault()).contains(q)
         }
     }
 
@@ -185,5 +186,10 @@ private fun SearchRow(
             color = Color.White.copy(alpha = if (isActive) 0.8f else 0.45f),
             fontSize = 12.sp
         )
+        var menu by remember { mutableStateOf(false) }
+        IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+        }
+        if (menu) SongMenuSheet(song = song, onDismiss = { menu = false })
     }
 }

@@ -1,5 +1,17 @@
 package com.example.mymusic.player
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Size
+import androidx.media3.common.util.BitmapLoader
+import androidx.media3.session.CacheBitmapLoader
+import com.example.mymusic.ui.ArtworkResolver
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
@@ -54,6 +66,7 @@ class PlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, exo)
             .setSessionActivity(sessionActivityPendingIntent)
+            .setBitmapLoader(CacheBitmapLoader(SongArtLoader(applicationContext)))
             .build()
 
         player = exo
@@ -79,4 +92,26 @@ class PlaybackService : MediaSessionService() {
         player = null
         super.onDestroy()
     }
+}
+
+/** Gives the notification the song's own cover, or the same default picture the app shows. */
+@OptIn(androidx.media3.common.util.UnstableApi::class)
+private class SongArtLoader(private val context: Context) : BitmapLoader {
+    private val executor = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
+
+    override fun supportsMimeType(mimeType: String): Boolean = mimeType.startsWith("image/")
+
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
+        executor.submit(Callable {
+            requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size)) { "Bad image" }
+        })
+
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
+        executor.submit(Callable {
+            runCatching { context.contentResolver.loadThumbnail(uri, Size(512, 512), null) }
+                .getOrElse {
+                    val id = uri.lastPathSegment?.toLongOrNull() ?: 0L
+                    BitmapFactory.decodeResource(context.resources, ArtworkResolver.fallbackForId(id))
+                }
+        })
 }
