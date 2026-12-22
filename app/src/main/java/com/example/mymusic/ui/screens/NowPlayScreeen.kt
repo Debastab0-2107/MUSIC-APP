@@ -144,61 +144,68 @@ fun NowPlayScreen(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            val faceState = FaceState(
+                song = song,
+                artModel = artModel,
+                fallbackRes = fallbackRes,
+                isPlaying = isPlaying,
+                positionMs = uiState.positionMs,
+                durationMs = uiState.durationMs,
+                favorite = isFavorite,
+                mode = PlaybackMode.from(uiState.shuffle, uiState.repeatMode)
+            )
+            val faceActions = FaceActions(
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onSeek = onSeek,
+                onToggleFavorite = { song?.let { onToggleFavorite(it.id) } },
+                onCycleMode = onCycleMode,
+                onBack = onBack,
+                onOptions = { showMore = true }
+            )
+
+            when (uiState.nowPlayingFace) {
+                // Premium faces are the whole screen; their gear opens the options.
+                NowPlayingFace.TURNTABLE -> TurntableFace(faceState, faceActions, skinTint(uiState.skin), Modifier.fillMaxSize())
+                NowPlayingFace.IPOD -> ClickWheelFace(faceState, faceActions, skinTint(uiState.skin), Modifier.fillMaxSize())
+                NowPlayingFace.CASSETTE, NowPlayingFace.CD -> Column(
+                    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Now Playing", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, letterSpacing = 1.2.sp)
-                        uiState.sleepTimerLabel?.let {
-                            Text("Sleep: $it", color = Color(0xFFFFD59A), fontSize = 11.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Now Playing", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, letterSpacing = 1.2.sp)
+                            uiState.sleepTimerLabel?.let {
+                                Text("Sleep: $it", color = Color(0xFFFFD59A), fontSize = 11.sp)
+                            }
+                        }
+                        IconButton(onClick = { showQueue = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = { showMore = true },
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                        ) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = Color.White)
                         }
                     }
-                    IconButton(onClick = { showQueue = true }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White)
-                    }
-                    IconButton(
-                        onClick = { showMore = true },
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
-                    ) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = Color.White)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-
-                val faceState = FaceState(
-                    song = song,
-                    artModel = artModel,
-                    fallbackRes = fallbackRes,
-                    isPlaying = isPlaying,
-                    positionMs = uiState.positionMs,
-                    durationMs = uiState.durationMs,
-                    favorite = isFavorite,
-                    mode = PlaybackMode.from(uiState.shuffle, uiState.repeatMode)
-                )
-                val faceActions = FaceActions(
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onSeek = onSeek,
-                    onToggleFavorite = { song?.let { onToggleFavorite(it.id) } },
-                    onCycleMode = onCycleMode
-                )
-                val faceModifier = Modifier.weight(1f).fillMaxWidth()
-                when (uiState.nowPlayingFace) {
-                    NowPlayingFace.TURNTABLE -> TurntableFace(faceState, faceActions, faceModifier)
-                    NowPlayingFace.IPOD -> ClickWheelFace(faceState, faceActions, skinTint(uiState.skin), faceModifier)
+                    Spacer(Modifier.height(6.dp))
+                    ClassicPlayer(
+                        face = uiState.nowPlayingFace,
+                        state = faceState,
+                        actions = faceActions,
+                        onInfo = { if (song != null) showTagEdit = true },
+                        onEqualizer = { showEq = true },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
                 }
             }
         }
@@ -354,7 +361,9 @@ internal class FaceActions(
     val onPrevious: () -> Unit,
     val onSeek: (Long) -> Unit,
     val onToggleFavorite: () -> Unit,
-    val onCycleMode: () -> Unit
+    val onCycleMode: () -> Unit,
+    val onBack: () -> Unit,
+    val onOptions: () -> Unit
 )
 
 /** Keeps the player upright while it is on screen. */

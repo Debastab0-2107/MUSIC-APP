@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Arrangement
 import com.example.mymusic.ui.WheelZone
 import com.example.mymusic.ui.wheelDiameter
 import com.example.mymusic.ui.wheelZone
@@ -71,30 +74,60 @@ private const val HUB = 0.38f
 @Composable
 internal fun ClickWheelFace(state: FaceState, actions: FaceActions, tint: Color, modifier: Modifier = Modifier) {
     val scrubber = rememberScrubber(state.song?.id, state.positionMs, state.durationMs, actions.onSeek)
-    val shape = RoundedCornerShape(34.dp)
-    // Anodised metal, lightly tinted by the chosen background skin.
+    // Slate anodised metal, lightly tinted by the chosen background skin.
     fun metal(base: Long) = lerp(Color(base), tint, 0.18f)
+    val body = RoundedCornerShape(30.dp)
 
-    Column(
-        modifier
-            .shadow(16.dp, shape)
-            .background(
-                Brush.linearGradient(listOf(metal(0xFF6A6D74), metal(0xFF34363C), metal(0xFF4B4E55), metal(0xFF222429))),
-                shape
-            )
-            .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFB9BDC6), Color(0xFF222429))), shape)
-            .padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Screen(state, scrubber, actions.onSeek, Modifier.weight(1.1f).fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val diameter = wheelDiameter(maxWidth.value, maxHeight.value, 48f, 4f).dp
-            ClickWheel(state, actions, scrubber, Modifier.size(diameter).align(Alignment.TopCenter))
-            FavoriteButton(state.favorite, Ink, actions.onToggleFavorite, Modifier.align(Alignment.BottomStart))
-            ModeButton(state.mode, Ink.copy(alpha = 0.6f), Lcd, actions.onCycleMode, Modifier.align(Alignment.BottomEnd))
+    Box(modifier.background(Color(0xFF0B0C0E))) {
+        Column(
+            Modifier.fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(6.dp)
+                .shadow(16.dp, body)
+                .clip(body)
+                .brushedMetal(listOf(metal(0xFF4C5668), metal(0xFF2F3745), metal(0xFF3A4252), metal(0xFF222833)))
+                .border(2.dp, Brush.linearGradient(listOf(Color(0xFFC3CBDA), Color(0xFF2A303C), Color(0xFF6E788C))), body)
+                .padding(horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackArrow(Ink, actions.onBack)
+                Spacer(Modifier.weight(1f))
+                // Speaker slot.
+                Box(Modifier.size(width = 54.dp, height = 5.dp).background(Color(0xFF14171D), CircleShape))
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.size(40.dp))
+            }
+            Screen(state, scrubber, actions.onSeek, Modifier.weight(1.05f).fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val diameter = wheelDiameter(maxWidth.value, maxHeight.value, 52f, 4f).dp
+                ClickWheel(state, actions, scrubber, Modifier.size(diameter).align(Alignment.TopCenter))
+                RoundSocket(Modifier.align(Alignment.BottomStart)) {
+                    FavoriteButton(state.favorite, Ink, actions.onToggleFavorite)
+                }
+                RoundSocket(Modifier.align(Alignment.BottomEnd)) {
+                    ModeButton(state.mode, Ink.copy(alpha = 0.7f), Lcd, actions.onCycleMode)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                GearButton(Ink.copy(alpha = 0.75f), actions.onOptions)
+            }
         }
     }
+}
+
+/** A raised black button seat for the two corner controls. */
+@Composable
+private fun RoundSocket(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier.size(52.dp)
+            .shadow(6.dp, CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A3F49), Color(0xFF15181E))), CircleShape)
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFF8E98AB), Color(0xFF0E1015))), CircleShape),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable
@@ -183,9 +216,17 @@ private fun ClickWheel(state: FaceState, actions: FaceActions, scrubber: Scrubbe
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawCircle(Color.Black.copy(alpha = 0.35f), r, center + Offset(0f, 2.dp.toPx()))
-            drawCircle(Brush.verticalGradient(listOf(Color(0xFFF4F4F2), Color(0xFFC9CACD))), r - 2.dp.toPx())
-            drawCircle(Color(0xFF85878C), r - 2.dp.toPx(), style = Stroke(1.dp.toPx()))
+            drawCircle(Color.Black.copy(alpha = 0.45f), r, center + Offset(0f, 3.dp.toPx()))
+            drawCircle(Brush.linearGradient(listOf(Color(0xFF99A2B4), Color(0xFF161A21), Color(0xFF5B6372))), r - 1.dp.toPx())
+            drawCircle(Brush.sweepGradient(listOf(Color(0xFF23252A), Color(0xFF54575F), Color(0xFF1B1D21), Color(0xFF4A4D55), Color(0xFF23252A))), r - 4.dp.toPx())
+            // Fine machined rings.
+            var ring = r * (HUB + 0.06f)
+            var i = 0
+            while (ring < r - 6.dp.toPx()) {
+                drawCircle((if (i % 2 == 0) Color.White else Color.Black).copy(alpha = 0.07f), ring, style = Stroke(1f))
+                ring += 2.dp.toPx()
+                i++
+            }
             val start = when (pressed) {
                 WheelZone.VOLUME_UP -> -135f
                 WheelZone.NEXT -> -45f
@@ -193,47 +234,53 @@ private fun ClickWheel(state: FaceState, actions: FaceActions, scrubber: Scrubbe
                 WheelZone.PREVIOUS -> 135f
                 else -> null
             }
-            if (start != null) drawArc(Color.Black.copy(alpha = 0.13f), start, 90f, useCenter = true)
+            if (start != null) drawArc(Color.Black.copy(alpha = 0.35f), start, 90f, useCenter = true)
             val hubDown = pressed == WheelZone.CENTER
-            drawCircle(Color(0xFF8E9095), r * HUB + 1.5.dp.toPx())
+            drawCircle(Color(0xFF07080A), r * HUB + 4.dp.toPx())
+            drawCircle(Color(0xFF8A92A3), r * HUB + 1.5.dp.toPx())
             drawCircle(
                 Brush.verticalGradient(
-                    if (hubDown) listOf(Color(0xFF9C9EA3), Color(0xFFC4C5C9))
-                    else listOf(Color(0xFF8B8E95), Color(0xFF4B4E55)),
+                    if (hubDown) listOf(Color(0xFF121317), Color(0xFF2B2E35))
+                    else listOf(Color(0xFF474B54), Color(0xFF191B20)),
                     center.y - r * HUB, center.y + r * HUB
                 ),
                 r * HUB
             )
         }
-        WheelKey(Icons.Default.Add, "Volume up", Modifier.align(Alignment.TopCenter)) { perform(WheelZone.VOLUME_UP) }
-        WheelKey(Icons.Default.Remove, "Volume down", Modifier.align(Alignment.BottomCenter)) { perform(WheelZone.VOLUME_DOWN) }
-        WheelKey(Icons.Default.SkipPrevious, "Previous", Modifier.align(Alignment.CenterStart)) { perform(WheelZone.PREVIOUS) }
-        WheelKey(Icons.Default.SkipNext, "Next", Modifier.align(Alignment.CenterEnd)) { perform(WheelZone.NEXT) }
+        WheelKey(Icons.Default.Add, "VOLUME", "Volume up", Modifier.align(Alignment.TopCenter).padding(top = 8.dp), captionFirst = true) { perform(WheelZone.VOLUME_UP) }
+        WheelKey(Icons.Default.Remove, "VOLUME", "Volume down", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { perform(WheelZone.VOLUME_DOWN) }
+        WheelKey(Icons.Default.SkipPrevious, "PREV", "Previous", Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) { perform(WheelZone.PREVIOUS) }
+        WheelKey(Icons.Default.SkipNext, "NEXT", "Next", Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) { perform(WheelZone.NEXT) }
         WheelKey(
             if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            if (state.isPlaying) "PAUSE" else "PLAY",
             if (state.isPlaying) "Pause" else "Play",
-            Modifier.align(Alignment.Center), Color.White
+            Modifier.align(Alignment.Center)
         ) { perform(WheelZone.CENTER) }
     }
 }
 
-/** The icon for one wheel region. Touches are handled by the wheel; this serves screen readers. */
+/** Icon and printed caption for one wheel region. Touches are handled by the wheel. */
 @Composable
 private fun WheelKey(
     icon: ImageVector,
+    caption: String,
     label: String,
     modifier: Modifier,
-    tint: Color = Color(0xFF3A3C42),
+    captionFirst: Boolean = false,
     action: () -> Unit
 ) {
-    Box(
-        modifier.size(48.dp).semantics(mergeDescendants = true) {
+    Column(
+        modifier.semantics(mergeDescendants = true) {
             role = Role.Button
             contentDescription = label
             onClick { action(); true }
         },
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+        val text = @Composable { Text(caption, color = Ink.copy(alpha = 0.7f), fontSize = 9.sp, letterSpacing = 1.sp) }
+        if (captionFirst) text()
+        Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
+        if (!captionFirst) text()
     }
 }

@@ -57,7 +57,11 @@ internal fun ThemeAppearanceDialog(
                 }
                 Spacer(Modifier.height(10.dp))
                 SectionTitle("Player face")
-                NowPlayingFace.entries.forEach { face ->
+                NowPlayingFace.entries.sortedBy { it.premium }.forEach { face ->
+                    if (face == NowPlayingFace.entries.first { it.premium }) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("✦ PREMIUM", color = Color(0xFFFFC46B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                     DialogAction(label = face.label, selected = uiState.nowPlayingFace == face) { onSelectFace(face) }
                 }
                 Spacer(Modifier.height(10.dp))
