@@ -2,6 +2,7 @@ package com.example.mymusic.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -10,6 +11,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.mymusic.Song
+import com.example.mymusic.player.EXTRA_PLAY_LATER
+import com.example.mymusic.player.isPlayLater
 import com.example.mymusic.player.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,10 +56,14 @@ class PlaybackController(
     private val _durationMs = MutableStateFlow(0L)
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
-    private val _shuffle = MutableStateFlow(false)
+    private val prefs = context.getSharedPreferences("mymusic_prefs", Context.MODE_PRIVATE)
+
+    private val _shuffle = MutableStateFlow(prefs.getBoolean(KEY_SHUFFLE, false))
     val shuffle: StateFlow<Boolean> = _shuffle.asStateFlow()
 
-    private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
+    private val _repeatMode = MutableStateFlow(
+        RepeatMode.entries.firstOrNull { it.name == prefs.getString(KEY_REPEAT, null) } ?: RepeatMode.OFF
+    )
     val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
 
     private var pendingAction: (() -> Unit)? = null
@@ -75,6 +82,8 @@ class PlaybackController(
                 val c = future.get()
                 controller = c
                 c.addListener(playerListener)
+                // A freshly started service knows nothing yet, so give it the saved mode.
+                if (c.mediaItemCount == 0) { applyShuffle(c); applyRepeatMode(c) }
                 syncFromPlayer()
                 pendingAction?.invoke()
                 pendingAction = null
@@ -103,6 +112,7 @@ class PlaybackController(
                     Player.REPEAT_MODE_ALL -> RepeatMode.ALL
                     else -> RepeatMode.OFF
                 }
+                saveMode()
             }
         }
     }
@@ -193,7 +203,7 @@ class PlaybackController(
             val wasCurrent = c.currentMediaItemIndex == mediaIndex
             val pos = c.currentPosition
             val play = c.isPlaying
-            c.replaceMediaItem(mediaIndex, song.toMediaItem(context))
+            c.replaceMediaItem(mediaIndex, song.toMediaItem(context, c.getMediaItemAt(mediaIndex).isPlayLater))
             if (wasCurrent) {
                 // keep position/state stable
                 c.seekTo(mediaIndex, pos)
@@ -205,19 +215,24 @@ class PlaybackController(
         }
     }
 
-    /** Adds a song to the end of the queue without interrupting what is playing. */
+    /** Schedules a song to play after the current one, without interrupting it. */
     fun playLater(song: Song) {
         withController { c ->
             if (c.mediaItemCount == 0) { setQueue(listOf(song), 0); return@withController }
-            if (c.currentMediaItem?.mediaId == song.id.toString()) return@withController
+            val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+            val plan = planPlayLater(
+                ids = items.map { it.mediaId },
+                waiting = items.map { it.isPlayLater },
+                currentIndex = c.currentMediaItemIndex,
+                songId = song.id.toString()
+            ) ?: return@withController
             songById = songById + (song.id to song)
             val list = _queue.value.toMutableList()
-            val old = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == song.id.toString() }
-            list.removeAll { it.id == song.id }
-            list.add(song)
-            _queue.value = list
-            if (old != null) c.removeMediaItem(old)
-            c.addMediaItem(song.toMediaItem(context))
+            // The app's copy of the queue mirrors the player's, index for index.
+            val mirrored = list.size == items.size
+            plan.removeIndices.forEach { c.removeMediaItem(it); if (mirrored) list.removeAt(it) }
+            c.addMediaItem(plan.insertIndex, song.toMediaItem(context, playLater = true))
+            if (mirrored) { list.add(plan.insertIndex, song); _queue.value = list }
             syncCurrentFromPlayer()
         }
     }
@@ -259,18 +274,17 @@ class PlaybackController(
         }
     }
 
-    fun toggleShuffle() {
-        _shuffle.value = !_shuffle.value
-        controller?.let { applyShuffle(it) }
+    /** Normal, Shuffle, Repeat all, Repeat one, then back to Normal. */
+    fun cyclePlaybackMode() {
+        val mode = PlaybackMode.from(_shuffle.value, _repeatMode.value).next()
+        _shuffle.value = mode.shuffle
+        _repeatMode.value = mode.repeat
+        saveMode()
+        controller?.let { applyShuffle(it); applyRepeatMode(it) }
     }
 
-    fun cycleRepeat() {
-        _repeatMode.value = when (_repeatMode.value) {
-            RepeatMode.OFF -> RepeatMode.ALL
-            RepeatMode.ALL -> RepeatMode.ONE
-            RepeatMode.ONE -> RepeatMode.OFF
-        }
-        controller?.let { applyRepeatMode(it) }
+    private fun saveMode() {
+        prefs.edit().putBoolean(KEY_SHUFFLE, _shuffle.value).putString(KEY_REPEAT, _repeatMode.value.name).apply()
     }
 
     private fun applyRepeatMode(c: MediaController) {
@@ -337,7 +351,10 @@ class PlaybackController(
 
 enum class RepeatMode { OFF, ALL, ONE }
 
-private fun Song.toMediaItem(context: Context): MediaItem {
+private const val KEY_SHUFFLE = "playback_shuffle"
+private const val KEY_REPEAT = "playback_repeat"
+
+private fun Song.toMediaItem(context: Context, playLater: Boolean = false): MediaItem {
     // PlaybackService reads the cover from the song file (see SongArtLoader).
     val artUri = getUri()
     val meta = MediaMetadata.Builder()
@@ -345,6 +362,7 @@ private fun Song.toMediaItem(context: Context): MediaItem {
         .setArtist(artist)
         .setAlbumTitle(albumName)
         .setArtworkUri(artUri)
+        .setExtras(if (playLater) Bundle().apply { putBoolean(EXTRA_PLAY_LATER, true) } else null)
         .build()
     return MediaItem.Builder()
         .setMediaId(id.toString())

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,6 +48,7 @@ import com.example.mymusic.ui.screens.HomeScreen
 import com.example.mymusic.ui.screens.MiniPlayerBar
 import com.example.mymusic.ui.screens.NowPlayScreen
 import com.example.mymusic.ui.screens.SearchScreen
+import com.example.mymusic.ui.screens.SettingsScreen
 import com.example.mymusic.ui.theme.MyMusicTheme
 
 class MainActivity : ComponentActivity() {
@@ -128,6 +130,7 @@ private object Routes {
     const val LIBRARY = "library"
     const val SEARCH = "search"
     const val PLAYER = "player"
+    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -205,6 +208,19 @@ fun MyMusicApp(
                                 label = { Text("Search") },
                                 colors = navColors()
                             )
+                            NavigationBarItem(
+                                selected = currentRoute == Routes.SETTINGS,
+                                onClick = {
+                                    navCtrl.navigate(Routes.SETTINGS) {
+                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                                label = { Text("Settings") },
+                                colors = navColors()
+                            )
                         }
                     }
                 }
@@ -244,6 +260,9 @@ fun MyMusicApp(
                         }
                     )
                 }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(uiState = uiState, viewModel = playerViewModel)
+                }
                 composable(Routes.PLAYER) {
                     NowPlayScreen(
                         uiState = uiState,
@@ -253,8 +272,7 @@ fun MyMusicApp(
                         onPrevious = { playerViewModel.previous() },
                         onSeek = { playerViewModel.seekTo(it) },
                         onToggleFavorite = { songId -> playerViewModel.toggleFavorite(songId) },
-                        onToggleShuffle = { playerViewModel.toggleShuffle() },
-                        onCycleRepeat = { playerViewModel.cycleRepeat() },
+                        onCycleMode = { playerViewModel.cyclePlaybackMode() },
                         onSelectFace = { playerViewModel.setFace(it) },
                         onPlayFromQueue = { index -> playerViewModel.playAtQueueIndex(index) },
                         onSetEqEnabled = { playerViewModel.setEqEnabled(it) },

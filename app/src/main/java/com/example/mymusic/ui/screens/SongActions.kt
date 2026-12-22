@@ -99,7 +99,7 @@ fun rememberSongActions(onPlayLater: (Song) -> Unit, onDeleted: (Long) -> Unit):
     return SongActions(
         playLater = {
             playLater(it)
-            Toast.makeText(context, "Added to play later", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Will play after the current song", Toast.LENGTH_SHORT).show()
         },
         share = { shareSong(context, it) },
         delete = { song ->

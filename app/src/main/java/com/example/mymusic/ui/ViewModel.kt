@@ -28,7 +28,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
-    val nowPlayingFace: NowPlayingFace = NowPlayingFace.CASSETTE,
+    val nowPlayingFace: NowPlayingFace = NowPlayingFace.TURNTABLE,
     val favoriteIds: Set<Long> = emptySet(),
     val isLoading: Boolean = true,
     val sortOption: SortOption = SortOption.DATE_ADDED_DESC,
@@ -46,7 +46,7 @@ data class PlayerUiState(
     val reverbPreset: Int = 0
 )
 
-enum class NowPlayingFace { CASSETTE, CD }
+enum class NowPlayingFace(val label: String) { TURNTABLE("CD / Wooden Turntable"), IPOD("Classic iPod") }
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class PlayerSkin(val label: String) { AMBIENT("Ambient art"), MIDNIGHT("Midnight"), SUNSET("Sunset"), OCEAN("Ocean") }
 
@@ -166,8 +166,7 @@ class PlayerViewModel(
     fun next() = controller.next()
     fun previous() = controller.previous()
     fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
-    fun toggleShuffle() = controller.toggleShuffle()
-    fun cycleRepeat() = controller.cycleRepeat()
+    fun cyclePlaybackMode() = controller.cyclePlaybackMode()
 
     fun playLater(song: Song) = controller.playLater(song)
 
@@ -303,10 +302,9 @@ class PlayerViewModel(
         }.getOrDefault(emptyList())
     }
 
-    private fun loadFace(): NowPlayingFace {
-        val raw = prefs.getString(KEY_FACE, NowPlayingFace.CASSETTE.name) ?: NowPlayingFace.CASSETTE.name
-        return runCatching { NowPlayingFace.valueOf(raw) }.getOrDefault(NowPlayingFace.CASSETTE)
-    }
+    /** Older saved values (CASSETTE, CD) fall through to the turntable that replaced them. */
+    private fun loadFace(): NowPlayingFace =
+        NowPlayingFace.entries.firstOrNull { it.name == prefs.getString(KEY_FACE, null) } ?: NowPlayingFace.TURNTABLE
 
     private fun loadFavorites(): Set<Long> {
         val raw = prefs.getStringSet(KEY_FAVORITES, emptySet()) ?: emptySet()

@@ -50,6 +50,7 @@ class PlaybackService : MediaSessionService() {
                 AudioFxManager.attach(audioSessionId)
             }
         })
+        exo.addListener(PlayLaterOrder(exo))
         // attach if already available
         if (exo.audioSessionId != 0) AudioFxManager.attach(exo.audioSessionId)
 
