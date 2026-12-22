@@ -65,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -131,21 +134,31 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
     )
 
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        val record = min(maxWidth * 1.12f, maxHeight * 0.96f)
+        val record = min(maxWidth * 1.06f, maxHeight * 0.86f)
+        // Sit the platter just below the top edge, leaving a clear band above the wooden panel.
+        val lift = ((maxHeight - record * 1.05f) / 2 - 6.dp).coerceAtLeast(0.dp)
         val title = state.song?.title ?: ""
         val artist = state.song?.artist ?: ""
 
         // Platter with a polished rim.
-        Canvas(Modifier.requiredSize(record * 1.05f)) {
+        Canvas(Modifier.offset(y = -lift).requiredSize(record * 1.05f)) {
             val r = size.minDimension / 2f
             drawCircle(Color.Black.copy(alpha = 0.45f), r, center + Offset(0f, 6.dp.toPx()))
             drawCircle(Brush.linearGradient(listOf(Color(0xFFF2F3F5), Color(0xFF3E4044), Color(0xFFB9BBBF), Color(0xFF2A2B2E))), r * 0.985f)
             drawCircle(Color(0xFF141517), r * 0.958f)
+            // Strobe dots around the platter edge.
+            val dot = r * 0.0065f
+            for (k in 0 until 120) {
+                val a = Math.toRadians((k * 3).toDouble())
+                val p = center + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (r * 0.972f)
+                drawCircle(Color.Black.copy(alpha = 0.65f), dot * 1.35f, p)
+                drawCircle(Color(0xFFD8DADD), dot, p)
+            }
         }
 
         // The gesture sits on a box that does not rotate, so touch angles stay true.
         Box(
-            Modifier.requiredSize(record)
+            Modifier.offset(y = -lift).requiredSize(record)
                 .pointerInput(scrubber) {
                     detectRotaryGesture(
                         deadZone = 0.16f,
@@ -160,7 +173,7 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(Modifier.fillMaxSize()) { drawGrooves() }
-                Canvas(Modifier.fillMaxSize()) { drawLabelPaper(artist.ifBlank { title }) }
+                Canvas(Modifier.fillMaxSize()) { drawLabelPaper(artist.takeUnless { it.isBlank() || it == "<unknown>" } ?: title) }
                 AsyncImage(
                     model = state.artModel,
                     contentDescription = "Album art",
@@ -192,7 +205,8 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
             }
         }
 
-        Tonearm(armAngle, record, Modifier.fillMaxSize())
+        Tonearm(armAngle, record, Modifier.fillMaxSize().offset(y = -lift))
+        DeckControls(state.isPlaying, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(46.dp))
     }
 }
 
@@ -241,7 +255,7 @@ private fun DrawScope.drawLabelPaper(heading: String) {
 }
 
 /**
- * Pivot assembly, counterweight, S-shaped tube and head shell. At angle 0 the needle rests on
+ * Arm rest, pivot housing, weighted S-shaped arm and cartridge. At angle 0 the needle rests on
  * the grooves of a centred record of diameter [record].
  */
 @Composable
@@ -249,24 +263,59 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
     Canvas(modifier) {
         val radius = record.toPx() / 2f
         val unit = minOf(size.width, size.height)
-        val pivot = Offset(size.width - unit * 0.12f, unit * 0.13f)
+        val pivot = Offset(size.width - unit * 0.135f, unit * 0.145f)
         val needle = center + Offset(radius * 0.60f, radius * 0.28f)
         val along = needle - pivot
         val length = along.getDistance()
         val u = along / length
         val n = Offset(-u.y, u.x)
         fun at(forward: Float, side: Float) = pivot + u * (length * forward) + n * (length * side)
-
-        // Fixed base: stacked chrome discs with their little screws.
-        val base = unit * 0.11f
-        drawCircle(Color.Black.copy(alpha = 0.4f), base, pivot + Offset(0f, base * 0.12f))
-        drawCircle(Brush.linearGradient(listOf(Color(0xFFD9DADD), Color(0xFF414347)), pivot - Offset(base, base), pivot + Offset(base, base)), base * 0.95f, pivot)
-        drawCircle(Color(0xFF1C1D20), base * 0.76f, pivot)
-        drawCircle(Brush.linearGradient(listOf(Color(0xFF8B8D92), Color(0xFF2E3033)), pivot - Offset(base, base), pivot + Offset(base, base)), base * 0.66f, pivot)
-        for (deg in listOf(20.0, 140.0, 260.0)) {
-            val a = Math.toRadians(deg)
-            drawCircle(Color(0xFFCBCDD1), base * 0.07f, pivot + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (base * 0.84f))
+        fun polar(degrees: Double, distance: Float): Offset {
+            val a = Math.toRadians(degrees)
+            return pivot + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * distance
         }
+        fun chrome(from: Offset, to: Offset) =
+            Brush.linearGradient(listOf(Color(0xFFF7F8F9), Color(0xFF8C8F95), Color(0xFFD9DBDF), Color(0xFF45474C)), from, to)
+        /** A turned metal cylinder lying along the arm: bright on one side, dark on the other. */
+        fun cylinder(from: Float, to: Float, halfWidth: Float, ribs: Int) {
+            val h = halfWidth / length
+            val path = Path().apply {
+                listOf(at(from, -h), at(to, -h), at(to, h), at(from, h)).forEachIndexed { i, p ->
+                    if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                }
+                close()
+            }
+            drawPath(path, chrome(at(from, -h), at(from, h)))
+            for (k in 1..ribs) {
+                val f = from + (to - from) * k / (ribs + 1)
+                drawLine(Color.Black.copy(alpha = 0.45f), at(f, -h), at(f, h), 1.2f)
+            }
+            drawPath(path, Color(0xFF2B2D31), style = Stroke(1f))
+        }
+
+        // Raised mounting plate.
+        val base = unit * 0.12f
+        drawCircle(Color.Black.copy(alpha = 0.45f), base, pivot + Offset(0f, base * 0.14f))
+        drawCircle(chrome(pivot - Offset(base, base), pivot + Offset(base, base)), base * 0.96f, pivot)
+        drawCircle(Color(0xFF191A1D), base * 0.80f, pivot)
+        for (k in 0 until 36) {
+            drawLine(Color.White.copy(alpha = 0.35f), polar(k * 10.0, base * 0.67f), polar(k * 10.0, base * 0.76f), 1f)
+        }
+        drawCircle(chrome(pivot + Offset(base, -base), pivot - Offset(base, -base)), base * 0.62f, pivot)
+        // Anti-skate dial and cue lever.
+        val dial = polar(152.0, base * 1.12f)
+        drawCircle(Color.Black.copy(alpha = 0.4f), base * 0.19f, dial + Offset(0f, 3f))
+        drawCircle(chrome(dial - Offset(base * 0.18f, base * 0.18f), dial + Offset(base * 0.18f, base * 0.18f)), base * 0.17f, dial)
+        drawLine(Color(0xFF222326), dial, dial + Offset(-base * 0.09f, -base * 0.09f), 2.dp.toPx(), StrokeCap.Round)
+        val lever = polar(118.0, base * 1.35f)
+        drawLine(Color(0xFF9B9EA4), polar(118.0, base * 0.8f), lever, unit * 0.012f, StrokeCap.Round)
+        drawCircle(Color(0xFF151619), unit * 0.017f, lever)
+        drawCircle(Color.White.copy(alpha = 0.35f), unit * 0.005f, lever - Offset(unit * 0.005f, unit * 0.005f))
+        // Rest post the arm parks beside.
+        val rest = polar(73.0, base * 2.05f)
+        drawCircle(Color.Black.copy(alpha = 0.4f), unit * 0.030f, rest + Offset(0f, 4f))
+        drawCircle(chrome(rest - Offset(unit * 0.03f, unit * 0.03f), rest + Offset(unit * 0.03f, unit * 0.03f)), unit * 0.026f, rest)
+        drawCircle(Color(0xFF1B1C1F), unit * 0.012f, rest)
 
         rotate(armAngle, pivot) {
             val tube = Path().apply {
@@ -274,41 +323,98 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
                 val c1 = at(0.30f, -0.10f)
                 val c2 = at(0.55f, -0.16f)
                 val mid = at(0.72f, -0.08f)
-                val c3 = at(0.80f, -0.04f)
-                val end = at(0.86f, 0f)
+                val c3 = at(0.80f, -0.035f)
+                val end = at(0.87f, 0f)
                 moveTo(start.x, start.y)
                 cubicTo(c1.x, c1.y, c2.x, c2.y, mid.x, mid.y)
                 quadraticBezierTo(c3.x, c3.y, end.x, end.y)
             }
             // The shadow falls further away while the arm is lifted.
-            val lift = 8.dp.toPx() - armAngle * 1.2f
-            translate(-lift * 0.5f, lift) {
-                drawPath(tube, Color.Black.copy(alpha = 0.35f), style = Stroke(unit * 0.028f, cap = StrokeCap.Round))
+            val lift = 9.dp.toPx() - armAngle * 1.4f
+            translate(-lift * 0.6f, lift) {
+                drawPath(tube, Color.Black.copy(alpha = 0.20f), style = Stroke(unit * 0.040f, cap = StrokeCap.Round))
+                drawPath(tube, Color.Black.copy(alpha = 0.25f), style = Stroke(unit * 0.022f, cap = StrokeCap.Round))
+                drawLine(Color.Black.copy(alpha = 0.30f), at(0.89f, 0f), at(1.02f, 0f), unit * 0.07f)
             }
-            drawPath(tube, Color(0xFF55585E), style = Stroke(unit * 0.028f, cap = StrokeCap.Round))
-            drawPath(tube, Color(0xFFC9CBD0), style = Stroke(unit * 0.018f, cap = StrokeCap.Round))
-            drawPath(tube, Color.White.copy(alpha = 0.85f), style = Stroke(unit * 0.005f, cap = StrokeCap.Round))
+            drawPath(tube, Color(0xFF3F4247), style = Stroke(unit * 0.027f, cap = StrokeCap.Round))
+            drawPath(tube, Color(0xFFA9ACB2), style = Stroke(unit * 0.020f, cap = StrokeCap.Round))
+            drawPath(tube, Color(0xFFDDDFE3), style = Stroke(unit * 0.012f, cap = StrokeCap.Round))
+            drawPath(tube, Color.White, style = Stroke(unit * 0.004f, cap = StrokeCap.Round))
 
-            // Counterweight behind the pivot, with knurled bands.
-            drawLine(Color(0xFF9EA0A5), pivot, at(-0.17f, 0f), unit * 0.022f, StrokeCap.Round)
-            drawLine(Color(0xFF3C3E42), at(-0.09f, 0f), at(-0.17f, 0f), unit * 0.062f)
-            for (k in 0..5) {
-                val f = -0.098f - k * 0.013f
-                drawLine(Color(0xFFD5D7DB), at(f, -0.031f * unit / length), at(f, 0.031f * unit / length), 1.5f)
+            // Stub, two-part counterweight and its scale ring.
+            cylinder(-0.11f, -0.01f, unit * 0.012f, 0)
+            cylinder(-0.20f, -0.09f, unit * 0.038f, 6)
+            cylinder(-0.225f, -0.20f, unit * 0.028f, 1)
+
+            // Locking collar.
+            cylinder(0.855f, 0.895f, unit * 0.022f, 3)
+            // Head shell: tapered, with two screws, cartridge, leads and finger lift.
+            val shell = Path().apply {
+                val points = listOf(at(0.89f, -0.042f), at(1.005f, -0.066f), at(1.03f, -0.04f), at(1.03f, 0.04f), at(1.005f, 0.066f), at(0.89f, 0.042f))
+                points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+                close()
             }
-
-            // Collar, then the drilled head shell, stylus and finger lift.
-            drawLine(Color(0xFF75777C), at(0.84f, 0f), at(0.89f, 0f), unit * 0.042f)
-            drawLine(Color(0xFFBFC1C6), at(0.89f, 0f), at(1.02f, 0f), unit * 0.070f)
-            drawLine(Color(0xFFE6E7EA), at(0.895f, -0.012f), at(1.015f, -0.012f), unit * 0.014f)
-            for (k in 0..2) drawCircle(Color(0xFF2A2B2F), unit * 0.009f, at(0.92f + k * 0.035f, 0.008f))
-            drawLine(Color(0xFFD5D7DB), at(0.98f, -0.02f), at(0.99f, -0.12f), unit * 0.008f, StrokeCap.Round)
-            drawCircle(Color(0xFF17181A), unit * 0.008f, at(1.035f, 0f))
+            drawPath(shell, chrome(at(0.95f, -0.07f), at(0.95f, 0.07f)))
+            drawPath(shell, Color(0xFF34363B), style = Stroke(1.5f))
+            drawLine(Color(0xFF17181B), at(0.975f, 0f), at(1.04f, 0f), unit * 0.040f)
+            drawLine(Color(0xFFB8323A), at(1.022f, 0f), at(1.04f, 0f), unit * 0.040f)
+            for (side in listOf(-0.028f, 0.028f)) {
+                drawCircle(Color(0xFF55575C), unit * 0.009f, at(0.945f, side))
+                drawCircle(Color(0xFFEDEEF0), unit * 0.004f, at(0.945f, side))
+            }
+            drawLine(Color(0xFFD94B4B), at(0.895f, -0.012f), at(0.93f, -0.022f), 1.5.dp.toPx())
+            drawLine(Color(0xFF4B8BD9), at(0.895f, 0.012f), at(0.93f, 0.022f), 1.5.dp.toPx())
+            val fingerLift = Path().apply {
+                val from = at(0.96f, -0.055f)
+                val bend = at(0.975f, -0.14f)
+                val tip = at(1.02f, -0.15f)
+                moveTo(from.x, from.y)
+                quadraticBezierTo(bend.x, bend.y, tip.x, tip.y)
+            }
+            drawPath(fingerLift, Color(0xFFDDDFE3), style = Stroke(unit * 0.009f, cap = StrokeCap.Round))
+            drawCircle(Color.White, unit * 0.005f, at(1.047f, 0f))
         }
 
-        // Gimbal cap on top of the arm.
-        drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFF6B6D72)), pivot - Offset(base * 0.1f, base * 0.1f), base * 0.45f), base * 0.32f, pivot)
-        drawCircle(Color(0xFF2A2B2F), base * 0.09f, pivot)
+        // Gimbal yoke and cap, above the arm.
+        drawCircle(Color(0xFF26282C), base * 0.36f, pivot, style = Stroke(base * 0.13f))
+        drawCircle(chrome(pivot - Offset(base * 0.3f, base * 0.3f), pivot + Offset(base * 0.3f, base * 0.3f)), base * 0.29f, pivot)
+        drawCircle(Color(0xFF2A2B2F), base * 0.08f, pivot)
+        for (deg in listOf(0.0, 180.0)) drawCircle(Color(0xFFCBCDD1), base * 0.07f, polar(deg, base * 0.36f))
+    }
+}
+
+/** Power knob with its lamp and the speed keys, in the band under the record. */
+@Composable
+private fun DeckControls(isPlaying: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
+        val y = size.height * 0.55f
+        val knob = Offset(58.dp.toPx(), y)
+        val r = 13.dp.toPx()
+        drawCircle(Color.Black.copy(alpha = 0.45f), r, knob + Offset(0f, 3.dp.toPx()))
+        drawCircle(Brush.linearGradient(listOf(Color(0xFFF1F2F4), Color(0xFF55575C)), knob - Offset(r, r), knob + Offset(r, r)), r, knob)
+        drawCircle(Color(0xFF2B2C30), r * 0.62f, knob)
+        val turn = if (isPlaying) Offset(r * 0.42f, -r * 0.42f) else Offset(-r * 0.42f, -r * 0.42f)
+        drawLine(Color.White, knob, knob + turn, 2.dp.toPx(), StrokeCap.Round)
+        val lamp = knob + Offset(24.dp.toPx(), 0f)
+        if (isPlaying) drawCircle(Color(0xFFFFB547).copy(alpha = 0.3f), 7.dp.toPx(), lamp)
+        drawCircle(if (isPlaying) Color(0xFFFFB547) else Color(0xFF5C4520), 3.5.dp.toPx(), lamp)
+
+        val paint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = 9.dp.toPx()
+            color = 0xFFD8DADD.toInt()
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val keyWidth = 28.dp.toPx()
+        val keyHeight = 16.dp.toPx()
+        listOf("33", "45").forEachIndexed { i, speed ->
+            val left = size.width - 58.dp.toPx() - keyWidth * (2 - i) - 6.dp.toPx() * (1 - i)
+            val top = Offset(left, y - keyHeight / 2)
+            drawRoundRect(Color.Black.copy(alpha = 0.5f), top + Offset(0f, 2.dp.toPx()), Size(keyWidth, keyHeight), CornerRadius(3.dp.toPx()))
+            drawRoundRect(if (i == 0) Color(0xFF17181B) else Color(0xFF45474C), top, Size(keyWidth, keyHeight), CornerRadius(3.dp.toPx()))
+            drawContext.canvas.nativeCanvas.drawText(speed, left + keyWidth / 2, y + 3.dp.toPx(), paint)
+        }
     }
 }
 
@@ -367,8 +473,7 @@ private fun ControlPanel(state: FaceState, actions: FaceActions, scrubber: Scrub
             Text(formatDuration(scrubber.shownMs), color = Cream.copy(alpha = 0.75f), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
             Text(formatDuration(state.durationMs), color = Cream.copy(alpha = 0.75f), fontSize = 12.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Spacer(Modifier.width(6.dp))
             GearButton(Cream.copy(alpha = 0.8f), actions.onOptions)
         }
     }

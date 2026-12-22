@@ -26,6 +26,17 @@ enum class PlaybackMode(val label: String, val shuffle: Boolean, val repeat: Rep
     }
 }
 
+/** The notification's shuffle button. Turning shuffle on switches repeat off. */
+fun PlaybackMode.toggleShuffle(): PlaybackMode =
+    if (this == PlaybackMode.SHUFFLE) PlaybackMode.NORMAL else PlaybackMode.SHUFFLE
+
+/** The notification's repeat button: off, all, one, off. */
+fun PlaybackMode.cycleRepeat(): PlaybackMode = when (this) {
+    PlaybackMode.REPEAT_ALL -> PlaybackMode.REPEAT_ONE
+    PlaybackMode.REPEAT_ONE -> PlaybackMode.NORMAL
+    else -> PlaybackMode.REPEAT_ALL
+}
+
 /** One full turn of the record or click wheel moves the song this far. */
 const val SEEK_MS_PER_TURN = 30_000L
 

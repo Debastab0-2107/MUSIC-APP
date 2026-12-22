@@ -32,6 +32,7 @@ import com.example.mymusic.player.AudioFxManager
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private var widgetUpdater: WidgetUpdater? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -65,10 +66,18 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val modeButtons = ModeButtons(applicationContext)
+
         mediaSession = MediaSession.Builder(this, exo)
+            .setCallback(modeButtons)
+            .setCustomLayout(modeButtons.layout(exo))
             .setSessionActivity(sessionActivityPendingIntent)
             .setBitmapLoader(CacheBitmapLoader(SongArtLoader(applicationContext)))
             .build()
+
+        // Keep the notification icons and the home-screen widget in step with the player.
+        mediaSession?.let { modeButtons.follow(it, exo) }
+        widgetUpdater = WidgetUpdater(applicationContext, exo).also { it.start() }
 
         player = exo
     }
@@ -84,6 +93,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        widgetUpdater?.stop()
+        widgetUpdater = null
         AudioFxManager.release()
         mediaSession?.run {
             player.release()

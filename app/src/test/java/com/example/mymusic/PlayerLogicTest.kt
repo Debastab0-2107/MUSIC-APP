@@ -4,6 +4,8 @@ import com.example.mymusic.ui.PlayLaterPlan
 import com.example.mymusic.ui.PlaybackMode
 import com.example.mymusic.ui.WheelZone
 import com.example.mymusic.ui.angleDelta
+import com.example.mymusic.ui.cycleRepeat
+import com.example.mymusic.ui.toggleShuffle
 import com.example.mymusic.ui.moveAfter
 import com.example.mymusic.ui.planPlayLater
 import com.example.mymusic.ui.scrubTarget
@@ -25,6 +27,15 @@ class PlayerLogicTest {
             seen
         )
         PlaybackMode.entries.forEach { assertEquals(it, PlaybackMode.from(it.shuffle, it.repeat)) }
+    }
+
+    @Test
+    fun notificationButtonsStayWithinTheFourModes() {
+        assertEquals(PlaybackMode.SHUFFLE, PlaybackMode.REPEAT_ONE.toggleShuffle())
+        assertEquals(PlaybackMode.NORMAL, PlaybackMode.SHUFFLE.toggleShuffle())
+        assertEquals(PlaybackMode.REPEAT_ALL, PlaybackMode.SHUFFLE.cycleRepeat())
+        assertEquals(PlaybackMode.REPEAT_ONE, PlaybackMode.REPEAT_ALL.cycleRepeat())
+        assertEquals(PlaybackMode.NORMAL, PlaybackMode.REPEAT_ONE.cycleRepeat())
     }
 
     @Test
