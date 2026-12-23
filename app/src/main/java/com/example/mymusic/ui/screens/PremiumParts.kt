@@ -1,5 +1,7 @@
 package com.example.mymusic.ui.screens
 
+import android.content.Context
+import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -9,13 +11,23 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlin.math.sin
 
 /** Hardware details shared by the two premium faces. */
@@ -66,4 +78,37 @@ internal fun GearButton(tint: Color, onClick: () -> Unit, modifier: Modifier = M
     IconButton(onClick = onClick, modifier = modifier.size(44.dp)) {
         Icon(Icons.Default.Settings, contentDescription = "Options", tint = tint, modifier = Modifier.size(24.dp))
     }
+}
+
+/** A turning angle that runs while music plays and stays put when it pauses. */
+@Composable
+internal fun rememberSpin(playing: Boolean, degreesPerSecond: Float): MutableFloatState {
+    val angle = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                angle.floatValue = (angle.floatValue + (now - last) / 1e9f * degreesPerSecond) % 360f
+                last = now
+            }
+        }
+    }
+    return angle
+}
+
+/** The phone's battery level, read when the screen opens and then once a minute. */
+@Composable
+internal fun rememberBatteryPercent(): Int {
+    val context = LocalContext.current
+    fun read() = (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+        .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    var percent by remember { mutableIntStateOf(read()) }
+    LaunchedEffect(context) {
+        while (true) {
+            delay(60_000L)
+            percent = read()
+        }
+    }
+    return percent
 }

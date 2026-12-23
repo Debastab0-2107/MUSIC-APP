@@ -75,10 +75,15 @@ fun SearchScreen(
         Spacer(Modifier.height(18.dp))
         Text(
             text = "Search",
-            color = Color.White,
+            color = LocalHeaderTheme.current.accent,
             fontSize = 28.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.horizontalGradient(listOf(LocalHeaderTheme.current.band, LocalHeaderTheme.current.band.copy(alpha = 0.15f))))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         )
 
         OutlinedTextField(
@@ -145,7 +150,7 @@ private fun SearchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isActive) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+            .background(if (isActive) LocalHeaderTheme.current.band.copy(alpha = 0.45f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -165,7 +170,7 @@ private fun SearchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,
-                color = Color.White,
+                color = if (isActive) LocalHeaderTheme.current.accent else Color.White,
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

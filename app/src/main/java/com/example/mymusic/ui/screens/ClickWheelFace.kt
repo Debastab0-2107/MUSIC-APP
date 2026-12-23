@@ -42,8 +42,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -69,50 +70,85 @@ import com.example.mymusic.ui.wheelZone
 
 private val Ink = Color(0xFFEDF1F7)
 private val Lcd = Color(0xFF7FB6FF)
+private val ScreenInk = Color(0xFF15181E)
 private const val HUB = 0.38f
 
 @Composable
-internal fun ClickWheelFace(state: FaceState, actions: FaceActions, tint: Color, modifier: Modifier = Modifier) {
+internal fun ClickWheelFace(state: FaceState, actions: FaceActions, modifier: Modifier = Modifier) {
     val scrubber = rememberScrubber(state.song?.id, state.positionMs, state.durationMs, actions.onSeek)
-    // Slate anodised metal, lightly tinted by the chosen background skin.
-    fun metal(base: Long) = lerp(Color(base), tint, 0.18f)
-    val body = RoundedCornerShape(30.dp)
+    val body = RoundedCornerShape(38.dp)
 
-    Box(modifier.background(Color(0xFF0B0C0E))) {
-        Column(
-            Modifier.fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(6.dp)
-                .shadow(16.dp, body)
+    // No backdrop of its own: the ambient album art shows around the device.
+    Column(
+        modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    ) {
+        // Hold switch and headphone socket on the top edge.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 46.dp).height(7.dp), verticalAlignment = Alignment.Bottom) {
+            Box(
+                Modifier.size(width = 40.dp, height = 7.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFE3E6EB), Color(0xFF6C717C))), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+            ) {
+                Box(Modifier.padding(start = 5.dp, top = 2.dp).size(width = 14.dp, height = 5.dp).background(Color(0xFFD9772B)))
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(width = 22.dp, height = 5.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFB9BEC8), Color(0xFF4D525C))), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+            )
+        }
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .shadow(24.dp, body)
                 .clip(body)
-                .brushedMetal(listOf(metal(0xFF4C5668), metal(0xFF2F3745), metal(0xFF3A4252), metal(0xFF222833)))
-                .border(2.dp, Brush.linearGradient(listOf(Color(0xFFC3CBDA), Color(0xFF2A303C), Color(0xFF6E788C))), body)
-                .padding(horizontal = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                // Polished steel edge around the anodised front.
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFFF4F6F9), Color(0xFF8B919D), Color(0xFFE8EBF0), Color(0xFF555B66), Color(0xFFCDD2DA))
+                    )
+                )
+                .padding(4.dp)
+                .clip(RoundedCornerShape(34.dp))
+                .brushedMetal(listOf(Color(0xFF4A5261), Color(0xFF2B313C), Color(0xFF343B48), Color(0xFF1B1F27)))
+                .drawWithContent {
+                    drawContent()
+                    // One long reflection down the left side.
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0.00f to Color.White.copy(alpha = 0.14f),
+                            0.06f to Color.White.copy(alpha = 0.02f),
+                            0.90f to Color.Transparent,
+                            1.00f to Color.Black.copy(alpha = 0.25f)
+                        )
+                    )
+                }
         ) {
-            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackArrow(Ink, actions.onBack)
-                Spacer(Modifier.weight(1f))
-                // Speaker slot.
-                Box(Modifier.size(width = 54.dp, height = 5.dp).background(Color(0xFF14171D), CircleShape))
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(40.dp))
-            }
-            Screen(state, scrubber, actions.onSeek, Modifier.weight(1.05f).fillMaxWidth())
-            Spacer(Modifier.height(16.dp))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val diameter = wheelDiameter(maxWidth.value, maxHeight.value, 52f, 4f).dp
-                ClickWheel(state, actions, scrubber, Modifier.size(diameter).align(Alignment.TopCenter))
-                RoundSocket(Modifier.align(Alignment.BottomStart)) {
-                    FavoriteButton(state.favorite, Ink, actions.onToggleFavorite)
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BackArrow(Ink, actions.onBack)
+                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.size(40.dp))
                 }
-                RoundSocket(Modifier.align(Alignment.BottomEnd)) {
-                    ModeButton(state.mode, Ink.copy(alpha = 0.7f), Lcd, actions.onCycleMode)
+                Screen(state, scrubber, actions.onSeek, Modifier.weight(0.92f).fillMaxWidth())
+                Spacer(Modifier.height(16.dp))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val diameter = wheelDiameter(maxWidth.value, maxHeight.value, 52f, 4f).dp
+                    ClickWheel(state, actions, scrubber, Modifier.size(diameter).align(Alignment.TopCenter))
+                    RoundSocket(Modifier.align(Alignment.BottomStart)) {
+                        FavoriteButton(state.favorite, Ink, actions.onToggleFavorite)
+                    }
+                    RoundSocket(Modifier.align(Alignment.BottomEnd)) {
+                        ModeButton(state.mode, Ink.copy(alpha = 0.7f), Lcd, actions.onCycleMode)
+                    }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                GearButton(Ink.copy(alpha = 0.75f), actions.onOptions)
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    GearButton(Ink.copy(alpha = 0.75f), actions.onOptions)
+                }
             }
         }
     }
@@ -130,54 +166,90 @@ private fun RoundSocket(modifier: Modifier, content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/** A backlit colour LCD behind glass, laid out like the classic player's "Now Playing". */
 @Composable
 private fun Screen(state: FaceState, scrubber: Scrubber, onSeek: (Long) -> Unit, modifier: Modifier) {
+    val battery = rememberBatteryPercent()
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black)
-            .padding(5.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF15202E), Color(0xFF080C13))))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+            .background(Color(0xFF050506))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.Black, Color(0xFF7D8492))), RoundedCornerShape(12.dp))
+            .padding(7.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFDFEFF), Color(0xFFE4E9F0))))
             .drawWithContent {
                 drawContent()
-                // Glass glare across the top corner.
-                drawRect(
-                    Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
-                        Offset.Zero, Offset(size.width * 0.6f, size.height * 0.5f)
-                    ),
-                    size = Size(size.width, size.height)
-                )
+                // Glass glare: a hard diagonal band, as on a real cover.
+                val glare = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width * 0.55f, 0f)
+                    lineTo(0f, size.height * 0.62f)
+                    close()
+                }
+                drawPath(glare, Color.White.copy(alpha = 0.16f))
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Title bar.
+        Row(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xFFE9EDF2), Color(0xFFA9B3C2))))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                if (state.isPlaying) Icons.Default.PlayArrow else Icons.Default.Pause,
+                contentDescription = null, tint = Color(0xFF1E63C8), modifier = Modifier.size(15.dp)
+            )
+            Text(
+                "Now Playing", color = ScreenInk, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
+            )
+            Battery(battery)
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
             AsyncImage(
                 model = state.artModel,
                 contentDescription = "Album art",
-                modifier = Modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp)),
+                modifier = Modifier.aspectRatio(1f).shadow(8.dp).clip(RoundedCornerShape(2.dp)),
                 contentScale = ContentScale.Crop,
                 fallback = painterResource(state.fallbackRes),
                 error = painterResource(state.fallbackRes)
             )
         }
-        Spacer(Modifier.height(8.dp))
-        MarqueeTitle(
-            state.song?.title ?: "No song selected",
-            TextStyle(color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        )
-        Text(
-            state.song?.artist ?: "Choose a song from your library",
-            color = Ink.copy(alpha = 0.65f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        SeekLine(scrubber.shownMs, state.durationMs, Lcd, Color.White.copy(alpha = 0.14f), onSeek)
-        Row(Modifier.fillMaxWidth()) {
-            Text(formatDuration(scrubber.shownMs), color = Ink.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text(formatDuration(state.durationMs), color = Ink.copy(alpha = 0.7f), fontSize = 11.sp)
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MarqueeTitle(
+                state.song?.title ?: "No song selected",
+                TextStyle(color = ScreenInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            )
+            Text(
+                state.song?.artist ?: "Choose a song from your library",
+                color = ScreenInk.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            SeekLine(scrubber.shownMs, state.durationMs, Color(0xFF2E86E6), Color(0xFFBAC2CE), onSeek)
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Text(formatDuration(scrubber.shownMs), color = ScreenInk.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("-" + formatDuration(state.durationMs - scrubber.shownMs), color = ScreenInk.copy(alpha = 0.75f), fontSize = 11.sp)
+            }
         }
+    }
+}
+
+@Composable
+private fun Battery(percent: Int) {
+    Canvas(
+        Modifier.size(width = 24.dp, height = 11.dp).semantics { contentDescription = "Battery $percent percent" }
+    ) {
+        val w = size.width - 2.dp.toPx()
+        drawRect(Color.White, size = Size(w, size.height))
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF9BE36B), Color(0xFF3E9B2F))),
+            size = Size(w * (percent.coerceIn(0, 100) / 100f), size.height)
+        )
+        drawRect(Color(0xFF4A515E), size = Size(w, size.height), style = Stroke(1.dp.toPx()))
+        drawRect(Color(0xFF4A515E), Offset(w, size.height * 0.3f), Size(2.dp.toPx(), size.height * 0.4f))
     }
 }
 
@@ -245,6 +317,14 @@ private fun ClickWheel(state: FaceState, actions: FaceActions, scrubber: Scrubbe
                     center.y - r * HUB, center.y + r * HUB
                 ),
                 r * HUB
+            )
+            // Dished centre: shaded at the top, lit at the bottom.
+            drawCircle(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.White.copy(alpha = 0.16f)),
+                    center.y - r * HUB * 0.82f, center.y + r * HUB * 0.82f
+                ),
+                r * HUB * 0.82f
             )
         }
         WheelKey(Icons.Default.Add, "VOLUME", "Volume up", Modifier.align(Alignment.TopCenter).padding(top = 8.dp), captionFirst = true) { perform(WheelZone.VOLUME_UP) }

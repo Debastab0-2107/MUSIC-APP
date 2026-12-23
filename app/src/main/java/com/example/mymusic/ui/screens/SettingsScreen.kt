@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mymusic.ui.PlayerUiState
@@ -64,21 +65,23 @@ fun SettingsScreen(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(18.dp))
-        Text("Settings", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp))
+        Text("Settings", color = LocalHeaderTheme.current.accent, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp))
         Spacer(Modifier.height(8.dp))
-        SettingsRow(Icons.Default.Palette, "Theme & appearance", "${uiState.nowPlayingFace.label} · ${uiState.skin.label}") { showTheme = true }
+        SettingsRow(Icons.Default.Palette, "Theme & appearance", uiState.nowPlayingFace.label) { showTheme = true }
         SettingsRow(Icons.Default.GraphicEq, "Equalizer", if (uiState.eqEnabled) "On" else "Off") { showEq = true }
         SettingsRow(Icons.Default.VolumeUp, "Audio settings", "Phone sound and volume") { openSoundSettings(context) }
         SettingsRow(Icons.Default.Timer, "Sleep timer", uiState.sleepTimerLabel ?: "Off") { showSleep = true }
         SettingsRow(Icons.Default.Refresh, "Rescan library", "${uiState.songs.size} songs") { viewModel.refreshSongs() }
+
+        Spacer(Modifier.height(18.dp))
+        BuiltByCard()
+        Spacer(Modifier.height(24.dp))
     }
 
     if (showTheme) {
         ThemeAppearanceDialog(
             uiState = uiState,
-            onSetThemeMode = viewModel::setThemeMode,
             onSelectFace = viewModel::setFace,
-            onSetSkin = viewModel::setSkin,
             onDismiss = { showTheme = false }
         )
     }
@@ -120,5 +123,28 @@ private fun SettingsRow(icon: ImageVector, title: String, detail: String, onClic
             Text(title, color = Color.White, fontSize = 15.sp)
             Text(detail, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
         }
+    }
+}
+
+
+/** A small thank-you to the developer. */
+@Composable
+private fun BuiltByCard() {
+    val theme = LocalHeaderTheme.current
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(theme.band, Color(0xFF17181C))))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("BUILT BY", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("Debastab & Souptik", color = theme.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Feel free to use this and thanks for choosing us.",
+            color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center
+        )
     }
 }

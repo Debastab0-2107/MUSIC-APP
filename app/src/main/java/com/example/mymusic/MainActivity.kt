@@ -30,8 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -45,7 +45,9 @@ import com.example.mymusic.ui.PlayerViewModel
 import com.example.mymusic.ui.PlayerViewModelFactory
 import com.example.mymusic.ui.SongRepository
 import com.example.mymusic.ui.screens.HomeScreen
+import com.example.mymusic.ui.screens.LocalHeaderTheme
 import com.example.mymusic.ui.screens.MiniPlayerBar
+import com.example.mymusic.ui.screens.headerThemeFor
 import com.example.mymusic.ui.screens.NowPlayScreen
 import com.example.mymusic.ui.screens.SearchScreen
 import com.example.mymusic.ui.screens.SettingsScreen
@@ -78,12 +80,7 @@ class MainActivity : ComponentActivity() {
         ensureNotificationPermission()
         setContent {
             val uiState by playerViewModel.uiState.collectAsState()
-            val dark = when (uiState.themeMode) {
-                com.example.mymusic.ui.ThemeMode.DARK -> true
-                com.example.mymusic.ui.ThemeMode.LIGHT -> false
-                com.example.mymusic.ui.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-            }
-            MyMusicTheme(darkTheme = dark, dynamicColor = false) {
+            MyMusicTheme(darkTheme = true, dynamicColor = false) {
                 MyMusicApp(
                     playerViewModel = playerViewModel,
                     openPlayerInitially = openPlayerOnStart.value,
@@ -161,10 +158,17 @@ fun MyMusicApp(
         onDeleted = { playerViewModel.onSongDeleted(it) }
     )
 
-    CompositionLocalProvider(LocalSongActions provides songActions) {
+    CompositionLocalProvider(
+        LocalSongActions provides songActions,
+        LocalHeaderTheme provides headerThemeFor(uiState.nowPlayingFace)
+    ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color(0xFF0F1012),
+            contentWindowInsets = if (currentRoute == Routes.PLAYER)
+                WindowInsets(0)
+            else
+                ScaffoldDefaults.contentWindowInsets,
             bottomBar = {
                 if (showChrome) {
                     Column {
@@ -284,8 +288,6 @@ fun MyMusicApp(
                         onStartSleepEndOfSong = { playerViewModel.startSleepTimerEndOfSong() },
                         onCancelSleepTimer = { playerViewModel.cancelSleepTimer() },
                         onSaveTagEdit = { id, t, a, al -> playerViewModel.updateSongOverride(id, t, a, al) },
-                        onSetThemeMode = { playerViewModel.setThemeMode(it) },
-                        onSetSkin = { playerViewModel.setSkin(it) },
                         onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
                         onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) }
                     )

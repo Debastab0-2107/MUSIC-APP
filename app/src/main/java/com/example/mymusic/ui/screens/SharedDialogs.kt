@@ -29,17 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mymusic.ui.NowPlayingFace
-import com.example.mymusic.ui.PlayerSkin
 import com.example.mymusic.ui.PlayerUiState
-import com.example.mymusic.ui.ThemeMode
 
 /** The one Theme & appearance screen, opened from both Now Playing and Settings. */
 @Composable
 internal fun ThemeAppearanceDialog(
     uiState: PlayerUiState,
-    onSetThemeMode: (ThemeMode) -> Unit,
     onSelectFace: (NowPlayingFace) -> Unit,
-    onSetSkin: (PlayerSkin) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -48,26 +44,9 @@ internal fun ThemeAppearanceDialog(
         title = { Text("Theme & appearance", color = Color.White) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SectionTitle("App mode")
-                ThemeMode.entries.forEach { m ->
-                    DialogAction(
-                        label = m.name.lowercase().replaceFirstChar { it.uppercase() },
-                        selected = uiState.themeMode == m
-                    ) { onSetThemeMode(m) }
-                }
-                Spacer(Modifier.height(10.dp))
                 SectionTitle("Player face")
-                NowPlayingFace.entries.sortedBy { it.premium }.forEach { face ->
-                    if (face == NowPlayingFace.entries.first { it.premium }) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("✦ PREMIUM", color = Color(0xFFFFC46B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                NowPlayingFace.entries.forEach { face ->
                     DialogAction(label = face.label, selected = uiState.nowPlayingFace == face) { onSelectFace(face) }
-                }
-                Spacer(Modifier.height(10.dp))
-                SectionTitle("Background skin")
-                PlayerSkin.entries.forEach { skin ->
-                    DialogAction(label = skin.label, selected = uiState.skin == skin) { onSetSkin(skin) }
                 }
             }
         },

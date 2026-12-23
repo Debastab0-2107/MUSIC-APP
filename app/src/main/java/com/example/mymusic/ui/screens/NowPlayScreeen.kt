@@ -70,7 +70,6 @@ import com.example.mymusic.Song
 import com.example.mymusic.ui.ArtworkResolver
 import com.example.mymusic.ui.NowPlayingFace
 import com.example.mymusic.ui.PlaybackMode
-import com.example.mymusic.ui.PlayerSkin
 import com.example.mymusic.ui.PlayerUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,8 +94,6 @@ fun NowPlayScreen(
     onStartSleepEndOfSong: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
     onSaveTagEdit: (Long, String, String, String) -> Unit = { _, _, _, _ -> },
-    onSetThemeMode: (com.example.mymusic.ui.ThemeMode) -> Unit = {},
-    onSetSkin: (com.example.mymusic.ui.PlayerSkin) -> Unit = {},
     onCreatePlaylistWithSong: (String, Long) -> Unit = { _, _ -> },
     onAddToPlaylist: (Long, Long) -> Unit = { _, _ -> },
 ) {
@@ -121,28 +118,16 @@ fun NowPlayScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
         Box(modifier = Modifier.fillMaxSize()) {
             val bgBlur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 28.dp else 12.dp
-            when (uiState.skin) {
-                PlayerSkin.AMBIENT -> {
-                    AsyncImage(
-                        model = artModel,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().blur(bgBlur).alpha(0.85f),
-                        contentScale = ContentScale.Crop,
-                        fallback = painterResource(fallbackRes),
-                        error = painterResource(fallbackRes)
-                    )
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.82f)))))
-                }
-                PlayerSkin.MIDNIGHT -> {
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10131A), Color(0xFF090A0F), Color(0xFF050608)))))
-                }
-                PlayerSkin.SUNSET -> {
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C2A), Color(0xFF1A1218), Color(0xFF0C0A0C)))))
-                }
-                PlayerSkin.OCEAN -> {
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF102535), Color(0xFF0B161D), Color(0xFF060B10)))))
-                }
-            }
+            // Every face sits on the ambient album art.
+            AsyncImage(
+                model = artModel,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().blur(bgBlur).alpha(0.85f),
+                contentScale = ContentScale.Crop,
+                fallback = painterResource(fallbackRes),
+                error = painterResource(fallbackRes)
+            )
+            Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.82f)))))
 
             val faceState = FaceState(
                 song = song,
@@ -166,10 +151,12 @@ fun NowPlayScreen(
             )
 
             when (uiState.nowPlayingFace) {
-                // Premium faces are the whole screen; their gear opens the options.
-                NowPlayingFace.TURNTABLE -> TurntableFace(faceState, faceActions, skinTint(uiState.skin), Modifier.fillMaxSize())
-                NowPlayingFace.IPOD -> ClickWheelFace(faceState, faceActions, skinTint(uiState.skin), Modifier.fillMaxSize())
-                NowPlayingFace.CASSETTE, NowPlayingFace.CD -> Column(
+                // These faces are the whole screen; their gear opens the options.
+                NowPlayingFace.TURNTABLE -> TurntableFace(faceState, faceActions, Color(0xFF45474E), Modifier.fillMaxSize())
+                NowPlayingFace.IPOD -> ClickWheelFace(faceState, faceActions, Modifier.fillMaxSize())
+                NowPlayingFace.DVD -> DiscFace(faceState, faceActions, Modifier.fillMaxSize())
+                NowPlayingFace.TAPE -> TapeFace(faceState, faceActions, Modifier.fillMaxSize())
+                NowPlayingFace.CASSETTE -> Column(
                     Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -199,11 +186,8 @@ fun NowPlayScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     ClassicPlayer(
-                        face = uiState.nowPlayingFace,
                         state = faceState,
                         actions = faceActions,
-                        onInfo = { if (song != null) showTagEdit = true },
-                        onEqualizer = { showEq = true },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
@@ -278,9 +262,7 @@ fun NowPlayScreen(
     if (showTheme) {
         ThemeAppearanceDialog(
             uiState = uiState,
-            onSetThemeMode = onSetThemeMode,
             onSelectFace = onSelectFace,
-            onSetSkin = onSetSkin,
             onDismiss = { showTheme = false }
         )
     }
@@ -378,13 +360,6 @@ private fun PortraitOnly() {
             if (before != null && activity?.isChangingConfigurations == false) activity.requestedOrientation = before
         }
     }
-}
-
-private fun skinTint(skin: PlayerSkin): Color = when (skin) {
-    PlayerSkin.AMBIENT -> Color(0xFF45474E)
-    PlayerSkin.MIDNIGHT -> Color(0xFF10131A)
-    PlayerSkin.SUNSET -> Color(0xFF8A3A55)
-    PlayerSkin.OCEAN -> Color(0xFF1E5C80)
 }
 
 @Composable

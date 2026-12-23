@@ -34,8 +34,6 @@ data class PlayerUiState(
     val sortOption: SortOption = SortOption.DATE_ADDED_DESC,
     val recentlyPlayed: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
-    val themeMode: ThemeMode = ThemeMode.DARK,
-    val skin: PlayerSkin = PlayerSkin.AMBIENT,
     val sleepTimerEndMs: Long? = null,
     val sleepTimerLabel: String? = null,
     val songOverrides: Map<Long, SongOverride> = emptyMap(),
@@ -46,14 +44,13 @@ data class PlayerUiState(
     val reverbPreset: Int = 0
 )
 
-enum class NowPlayingFace(val label: String, val premium: Boolean) {
-    CASSETTE("Cassette / Recorder", false),
-    CD("Wooden Turntable / CD", false),
-    TURNTABLE("Vintage Turntable", true),
-    IPOD("Classic iPod", true)
+enum class NowPlayingFace(val label: String) {
+    TURNTABLE("Vintage Turntable"),
+    IPOD("Classic iPod"),
+    CASSETTE("Modern Cassette / Recorder"),
+    DVD("DVD / Disc Player"),
+    TAPE("Classic Cassette")
 }
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
-enum class PlayerSkin(val label: String) { AMBIENT("Ambient art"), MIDNIGHT("Midnight"), SUNSET("Sunset"), OCEAN("Ocean") }
 
 data class SongOverride(val title: String? = null, val artist: String? = null, val albumName: String? = null)
 
@@ -87,8 +84,6 @@ class PlayerViewModel(
             favoriteIds = loadFavorites(),
             sortOption = loadSort(),
             playlists = loadPlaylists(),
-            themeMode = loadThemeMode(),
-            skin = loadSkin(),
             songOverrides = loadOverrides(),
             eqEnabled = prefs.getBoolean(KEY_EQ_ENABLED, false),
             eqPreset = prefs.getInt(KEY_EQ_PRESET, -1),
@@ -421,11 +416,6 @@ class PlayerViewModel(
         }.getOrDefault(emptyMap())
     }
 
-    // --- Themes / skin ---
-    fun setThemeMode(mode: ThemeMode) { _uiState.value = _uiState.value.copy(themeMode = mode); prefs.edit().putString(KEY_THEME_MODE, mode.name).apply() }
-    fun setSkin(skin: PlayerSkin) { _uiState.value = _uiState.value.copy(skin = skin); prefs.edit().putString(KEY_SKIN, skin.name).apply() }
-    private fun loadThemeMode(): ThemeMode = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)!!) }.getOrDefault(ThemeMode.DARK)
-    private fun loadSkin(): PlayerSkin = runCatching { PlayerSkin.valueOf(prefs.getString(KEY_SKIN, PlayerSkin.AMBIENT.name)!!) }.getOrDefault(PlayerSkin.AMBIENT)
 
     // --- Equalizer ---
     fun setEqEnabled(enabled: Boolean) { _uiState.value = _uiState.value.copy(eqEnabled = enabled); prefs.edit().putBoolean(KEY_EQ_ENABLED, enabled).apply(); syncEqToManager() }
@@ -462,8 +452,6 @@ class PlayerViewModel(
         private const val KEY_SORT = "sort_option"
         private const val KEY_HISTORY = "recently_played_ids"
         private const val KEY_PLAYLISTS = "playlists_json"
-        private const val KEY_THEME_MODE = "theme_mode"
-        private const val KEY_SKIN = "player_skin"
         private const val KEY_OVERRIDES = "song_overrides_json"
         private const val KEY_EQ_ENABLED = "eq_enabled"
         private const val KEY_EQ_PRESET = "eq_preset"
