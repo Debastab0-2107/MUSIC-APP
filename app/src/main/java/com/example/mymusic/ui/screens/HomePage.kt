@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -68,6 +69,7 @@ import com.example.mymusic.ui.ArtworkResolver
 import com.example.mymusic.ui.LibraryTab
 import com.example.mymusic.ui.PlayerUiState
 import com.example.mymusic.ui.Playlist
+import com.example.mymusic.ui.PlaybackMode
 import com.example.mymusic.ui.SortOption
 import java.util.Locale
 
@@ -1160,4 +1162,90 @@ private fun PlaylistsPanel(
             }
         }
     }
+}
+
+@Preview(
+    name = "Home Screen - Library",
+    showBackground = true,
+    backgroundColor = 0xFF0B0C0E,
+    showSystemUi = true,
+    device = "spec:width=393dp,height=852dp,dpi=440"
+)
+@Composable
+private fun HomeScreenPreview() {
+
+    val previewSongs = listOf(
+        Song(
+            id = 1L,
+            title = "Midnight City",
+            artist = "M83",
+            albumid = 1L,
+            durationMs = 240000L,
+            albumName = "Hurry Up, We're Dreaming",
+            dateAddedSec = 1735000000L
+        ),
+        Song(
+            id = 2L,
+            title = "Outro",
+            artist = "M83",
+            albumid = 1L,
+            durationMs = 245000L,
+            albumName = "Hurry Up, We're Dreaming",
+            dateAddedSec = 1735000000L
+        ),
+        Song(
+            id = 3L,
+            title = "Instant Crush",
+            artist = "Daft Punk",
+            albumid = 2L,
+            durationMs = 337000L,
+            albumName = "Random Access Memories",
+            dateAddedSec = 1735000000L
+        ),
+        Song(
+            id = 4L,
+            title = "Get Lucky",
+            artist = "Daft Punk",
+            albumid = 2L,
+            durationMs = 369000L,
+            albumName = "Random Access Memories",
+            dateAddedSec = 1735000000L
+        ),
+        Song(
+            id = 5L,
+            title = "Blinding Lights",
+            artist = "The Weeknd",
+            albumid = 3L,
+            durationMs = 200000L,
+            albumName = "After Hours",
+            dateAddedSec = 1735000000L
+        )
+    )
+
+    val previewState = PlayerUiState(
+        songs = previewSongs,
+        currentSong = previewSongs[0],
+        isPlaying = true,
+        positionMs = 65000L,
+        durationMs = 240000L,
+        favoriteIds = setOf(1L, 3L),
+        recentlyPlayed = previewSongs.take(3),
+        playlists = emptyList(),
+        sortOption = SortOption.TITLE_ASC,
+        isLoading = false
+    )
+
+    HomeScreen(
+        uiState = previewState,
+        selectedTab = LibraryTab.SONGS,     //Tab select change as neesed for preview.
+        onTabSelect = {},
+        onSongClick = { _, _ -> },
+        onSortChange = {},
+        onCreatePlaylist = {},
+        onCreatePlaylistWithSong = { _, _ -> },
+        onDeletePlaylist = {},
+        onAddToPlaylist = { _, _ -> },
+        onRemoveFromPlaylist = { _, _ -> },
+        songsInPlaylist = { emptyList() }
+    )
 }

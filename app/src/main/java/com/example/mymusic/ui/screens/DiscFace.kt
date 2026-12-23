@@ -78,7 +78,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
+import com.example.mymusic.Song
+import com.example.mymusic.ui.PlaybackMode
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -591,4 +594,49 @@ private fun DrawScope.dvdText(
         typeface = Typeface.create(Typeface.MONOSPACE, if (italic) Typeface.BOLD_ITALIC else Typeface.BOLD)
     }
     drawIntoCanvas { it.nativeCanvas.drawText(text, x, y, paint) }
+}
+
+@Preview(
+    name = "DVD Player Preview",
+    showBackground = true,
+    backgroundColor = 0xFF17181C,
+    showSystemUi = true,
+    device = "spec:width=393dp,height=852dp,dpi=440"
+)
+@Composable
+private fun DiscFacePreview() {
+    val previewState = FaceState(
+        song = Song(
+            id = 1L,
+            title = "Midnight City",
+            artist = "M83",
+            albumid = 1L,
+            durationMs = 240000L,
+            albumName = "Hurry Up, We're Dreaming",
+            dateAddedSec = 1735000000L
+        ),
+        artModel = "",
+        fallbackRes = android.R.drawable.ic_media_play,
+        isPlaying = true,
+        positionMs = 65000L,
+        durationMs = 240000L,
+        favorite = true,
+        mode = PlaybackMode.NORMAL
+    )
+
+    val previewActions = FaceActions(
+        onBack = {},
+        onCycleMode = {},
+        onToggleFavorite = {},
+        onOptions = {},
+        onPrevious = {},
+        onNext = {},
+        onPlayPause = {},
+        onSeek = {}
+    )
+
+    DiscFace(
+        state = previewState,
+        actions = previewActions
+    )
 }

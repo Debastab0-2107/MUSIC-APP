@@ -93,7 +93,12 @@ internal fun TapeFace(state: FaceState, actions: FaceActions, modifier: Modifier
             .padding(horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             BackArrow(Ink, actions.onBack)
             Spacer(Modifier.weight(1f))
             ModeButton(state.mode, Ink.copy(alpha = 0.55f), Color(0xFFD9363E), actions.onCycleMode)
@@ -274,7 +279,7 @@ private const val GRID_W = 905f
 private const val GRID_H = 1318f
 
 private fun DrawScope.drawCassette(spin: Float, progress: Float, title: String, artist: String) {
-    val scale = maxOf(size.width / GRID_W, size.height / GRID_H)
+    val scale = minOf(size.width / GRID_W, size.height / GRID_H)
     withTransform({
         translate((size.width - GRID_W * scale) / 2f, (size.height - GRID_H * scale) / 2f)
         scale(scale, scale, Offset.Zero)
@@ -605,7 +610,7 @@ private fun DrawScope.reel(c: Offset, spin: Float) {
             drawRect(Color(0xFFECEDEF), Offset(c.x - 12f, c.y - 76f), Size(24f, 26f))
         }
         // The copper clip that holds the tape.
-        drawRoundRect(Color(0xFFB0644E), Offset(c.x + 82f, c.y + 62f), Size(44f, 30f), CornerRadius(6f))
+        //drawRoundRect(Color(0xFFB0644E), Offset(c.x + 82f, c.y + 62f), Size(44f, 30f), CornerRadius(6f)) // mysterious rectangles
     }
     drawCircle(Color(0xFF3A3C43), 34f, c)
     drawCircle(Color(0xFFC9CBD0), 13f, c)
