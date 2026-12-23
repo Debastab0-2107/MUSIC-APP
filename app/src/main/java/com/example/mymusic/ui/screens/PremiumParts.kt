@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.sin
@@ -98,17 +99,43 @@ internal fun rememberSpin(playing: Boolean, degreesPerSecond: Float): MutableFlo
 }
 
 /** The phone's battery level, read when the screen opens and then once a minute. */
+/** The phone's battery level, read when the screen opens and then once a minute. */
 @Composable
 internal fun rememberBatteryPercent(): Int {
     val context = LocalContext.current
-    fun read() = (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-        .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    var percent by remember { mutableIntStateOf(read()) }
-    LaunchedEffect(context) {
-        while (true) {
-            delay(60_000L)
-            percent = read()
+    val isPreview = LocalInspectionMode.current
+
+    var percent by remember {
+        mutableIntStateOf(
+            if (isPreview) 85 else readBatteryPercent(context)
+        )
+    }
+
+    LaunchedEffect(context, isPreview) {
+        if (isPreview) {
+            percent = 85
+        } else {
+            percent = readBatteryPercent(context)
+
+            while (true) {
+                delay(60_000L)
+                percent = readBatteryPercent(context)
+            }
         }
     }
+
     return percent
+}
+
+private fun readBatteryPercent(context: Context): Int {
+    return try {
+        val batteryManager =
+            context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+
+        batteryManager.getIntProperty(
+            BatteryManager.BATTERY_PROPERTY_CAPACITY
+        ).coerceIn(0, 100)
+    } catch (e: Exception) {
+        100
+    }
 }

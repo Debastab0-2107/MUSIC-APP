@@ -1,5 +1,6 @@
 package com.example.mymusic.ui.screens
 
+import android.R
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -40,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -55,8 +58,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.mymusic.Song
+import com.example.mymusic.ui.PlaybackMode
+import kotlin.math.abs
+import kotlin.math.sin
 
 private val Cream = Color(0xFFEFEBE1)
 private val Ink = Color(0xFF222327)
@@ -99,10 +107,10 @@ internal fun TapeFace(state: FaceState, actions: FaceActions, modifier: Modifier
             ) {
                 drawCassette(spin.floatValue, progress, title, artist)
             }
-            Screw(30f, Modifier.align(Alignment.TopStart))
-            Screw(-50f, Modifier.align(Alignment.TopEnd))
-            Screw(75f, Modifier.align(Alignment.BottomStart))
-            Screw(10f, Modifier.align(Alignment.BottomEnd))
+            //Screw(30f, Modifier.align(Alignment.TopStart))
+            //Screw(-50f, Modifier.align(Alignment.TopEnd))
+            //Screw(75f, Modifier.align(Alignment.BottomStart))
+            //Screw(10f, Modifier.align(Alignment.BottomEnd))
         }
 
         Spacer(Modifier.height(8.dp))
@@ -252,7 +260,7 @@ private fun Lcd(state: FaceState, progress: Float, battery: Int, phase: Float, o
                 val step = size.width / 14
                 for (i in 0 until 14) {
                     val level = if (state.isPlaying) {
-                        0.2f + 0.8f * kotlin.math.abs(kotlin.math.sin(Math.toRadians((phase * 7 + i * 53).toDouble())).toFloat())
+                        0.2f + 0.8f * abs(sin(Math.toRadians((phase * 7 + i * 53).toDouble())).toFloat())
                     } else 0.15f
                     drawRect(LcdInk, Offset(i * step, size.height * (1 - level)), Size(step * 0.65f, size.height * level))
                 }
@@ -302,6 +310,10 @@ private fun DrawScope.drawCassette(spin: Float, progress: Float, title: String, 
         }
         reel(top, spin)
         reel(bottom, spin)
+        drawMovingTape(
+            progress = progress,
+            spin = spin
+        )
 
         // Tick window between the reels.
         drawRoundRect(Color(0x33FFFFFF), Offset(245f, 505f), Size(230f, 312f), CornerRadius(14f), style = Stroke(4f))
@@ -311,7 +323,7 @@ private fun DrawScope.drawCassette(spin: Float, progress: Float, title: String, 
             val half = if (i == 4) 42f else 28f
             drawLine(tick, Offset(361f - half, 520f + i * 35f), Offset(361f + half, 520f + i * 35f), 3f)
         }
-        label("STEREO", 351f, 1190f, 46f, Color.White)
+        label("STEREO", 351f, 1240f, 46f, Color.White)
 
         // Paper label with the song written on it.
         drawRoundRect(Color(0xFFF6E7B8), Offset(515f, 80f), Size(146f, 1158f), CornerRadius(16f))
@@ -341,9 +353,10 @@ private fun DrawScope.drawCassette(spin: Float, progress: Float, title: String, 
         roller(Offset(795f, 155f), spin * 1.6f)
         roller(Offset(795f, 1165f), spin * 1.6f)
         // Tape running round the rollers.
-        drawLine(Color(0xFF6B3F31), Offset(852f, 165f), Offset(852f, 1158f), 6f)
-        drawLine(Color(0xFF6B3F31), Offset(361f, 66f), Offset(795f, 100f), 5f)
-        drawLine(Color(0xFF6B3F31), Offset(361f, 1256f), Offset(795f, 1220f), 5f)
+        //drawLine(Color(0xFF6B3F31), Offset(852f, 165f), Offset(852f, 1158f), 6f)
+        //drawLine(Color(0xFF6B3F31), Offset(361f, 66f), Offset(795f, 100f), 5f)
+        //drawLine(Color(0xFF6B3F31), Offset(350f, 1145f), Offset(795f, 1220f), 4f)//1256
+
 
         listOf(Offset(52f, 56f), Offset(853f, 56f), Offset(52f, 1262f), Offset(853f, 1262f), Offset(748f, 660f))
             .forEachIndexed { i, p -> crossScrew(p, 20f + i * 31f) }
@@ -356,6 +369,228 @@ private fun DrawScope.drawCassette(spin: Float, progress: Float, title: String, 
         drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(30f, 30f), Size(GRID_W - 60f, GRID_H - 60f), CornerRadius(30f), style = Stroke(3f))
     }
 }
+
+private fun DrawScope.drawMovingTape(
+    progress: Float,
+    spin: Float
+) {
+    val tapeColor = Color(0xFF6B3F31)
+    val tapeHighlight = Color(0xFF9A6550)
+
+    // Roller centres
+    val topCenter = Offset(795f, 155f)
+    val bottomCenter = Offset(795f, 1165f)
+
+    // Roller radii
+    val rollerRadius = 60f
+
+    // A and F move together on the same vertical axis.
+    // Their vertical separation remains constant.
+    val reelX = 360f  //topReel.x + topRadius
+    val adj = 67f + 110f * progress  //Actual progress offset
+    val d = 1075f // distance of A and F
+
+    val A = Offset(reelX, adj)
+    val F = Offset(reelX, adj+d)
+
+    // Calculate points on the upper roller circumference.
+    // B and C are positioned around the left side of the roller.
+    val B = Offset(
+        topCenter.x,
+        topCenter.y - rollerRadius
+    )
+
+    val C = Offset(
+        topCenter.x + rollerRadius,
+        topCenter.y
+    )
+
+    // Calculate points on the lower roller circumference.
+    // D and E are positioned around the left side of the roller.
+    val D = Offset(
+        bottomCenter.x + rollerRadius,
+        bottomCenter.y
+    )
+
+    val E = Offset(
+        bottomCenter.x,
+        bottomCenter.y + rollerRadius
+    )
+
+    // One continuous tape path.
+    val tapePath = Path().apply {
+        moveTo(A.x, A.y)
+
+        // A -> B
+        lineTo(B.x, B.y)
+
+        // B -> C: upper-right quarter circle
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(
+                topCenter.x - rollerRadius,
+                topCenter.y - rollerRadius,
+                topCenter.x + rollerRadius,
+                topCenter.y + rollerRadius
+            ),
+            startAngleDegrees = -90f,
+            sweepAngleDegrees = 90f,
+            forceMoveTo = false
+        )
+
+        // C -> D
+        lineTo(D.x, D.y)
+
+        // D -> E: lower-right quarter circle
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(
+                bottomCenter.x - rollerRadius,
+                bottomCenter.y - rollerRadius,
+                bottomCenter.x + rollerRadius,
+                bottomCenter.y + rollerRadius
+            ),
+            startAngleDegrees = 0f,
+            sweepAngleDegrees = 90f,
+            forceMoveTo = false
+        )
+
+        // E -> F
+        lineTo(F.x, F.y)
+    }
+//    drawTapeDebug(
+//        points = listOf(
+//            "A" to A,
+//            "B" to B,
+//            "C" to C,
+//            "D" to D,
+//            "E" to E,
+//            "F" to F
+//        ),
+//        rollerCenters = listOf(
+//            topCenter,
+//            bottomCenter
+//        ),
+//        rollerRadius = rollerRadius
+//    )
+
+    // Animate gradient based on reel spin.
+    val phase = spin % 360f
+
+    val gradientBrush = Brush.linearGradient(
+        colors = listOf(
+            tapeColor,
+            tapeHighlight,
+            Color(0xFFD6A18A),
+            tapeColor,
+            tapeHighlight,
+            tapeColor
+        ),
+        start = Offset(
+            x = 250f + phase * 5f,
+            y = 100f
+        ),
+        end = Offset(
+            x = 900f + phase * 5f,
+            y = 1200f
+        ),
+        tileMode = TileMode.Mirror
+    )
+
+// Main animated tape
+    drawPath(
+        path = tapePath,
+        brush = gradientBrush,
+        style = Stroke(
+            width = 6f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    )
+
+// Subtle highlight
+    drawPath(
+        path = tapePath,
+        color = Color.White.copy(alpha = 0.25f),
+        style = Stroke(
+            width = 1.5f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    )
+}
+
+private fun DrawScope.drawTapeDebug(
+    points: List<Pair<String, Offset>>,
+    rollerCenters: List<Offset>,
+    rollerRadius: Float
+) {
+    // Draw roller boundaries
+    rollerCenters.forEach { center ->
+        drawCircle(
+            color = Color.Cyan.copy(alpha = 0.5f),
+            radius = rollerRadius,
+            center = center,
+            style = Stroke(width = 2f)
+        )
+
+        // Roller centre crosshair
+        drawLine(
+            Color.Cyan,
+            Offset(center.x - 12f, center.y),
+            Offset(center.x + 12f, center.y),
+            2f
+        )
+        drawLine(
+            Color.Cyan,
+            Offset(center.x, center.y - 12f),
+            Offset(center.x, center.y + 12f),
+            2f
+        )
+    }
+
+    // Draw point markers and labels
+    points.forEach { (name, point) ->
+
+        drawCircle(
+            color = Color.Yellow,
+            radius = 9f,
+            center = point
+        )
+
+        drawCircle(
+            color = Color.Black,
+            radius = 9f,
+            center = point,
+            style = Stroke(width = 2f)
+        )
+
+        // Coordinate crosshair
+        drawLine(
+            Color.Red,
+            Offset(point.x - 14f, point.y),
+            Offset(point.x + 14f, point.y),
+            2f
+        )
+
+        drawLine(
+            Color.Red,
+            Offset(point.x, point.y - 14f),
+            Offset(point.x, point.y + 14f),
+            2f
+        )
+
+        // Point name and coordinates
+        label(
+            "$name (${point.x.toInt()}, ${point.y.toInt()})",
+            point.x + 45f,
+            point.y - 15f,
+            20f,
+            Color.White,
+            bold = true
+        )
+    }
+}
+
+
 
 private fun DrawScope.reel(c: Offset, spin: Float) {
     drawCircle(Color.Black.copy(alpha = 0.45f), 148f, c + Offset(0f, 8f))
@@ -422,4 +657,48 @@ private fun DrawScope.sideText(
     bold: Boolean = false, hand: Boolean = false
 ) {
     rotate(-90f, Offset(x, y)) { label(text, x, y, textSize, color, bold, hand) }
+}
+
+@Preview(
+    name = "Cassette Player Preview",
+    showBackground = true,
+    backgroundColor = 0xFF17181C,
+    showSystemUi = true
+)
+@Composable
+private fun TapeFacePreview() {
+    val previewState = FaceState(
+        song = Song(
+            id = 1L,
+            title = "Midnight City",
+            artist = "M83",
+            albumid = 1L,
+            durationMs = 240000L,
+            albumName = "Hurry Up, We're Dreaming",
+            dateAddedSec = 1735000000L
+        ),
+        artModel = "",
+        fallbackRes = R.drawable.ic_media_play,
+        isPlaying = true,
+        positionMs = 160000L,//65000
+        durationMs = 240000L,
+        favorite = true,
+        mode = PlaybackMode.NORMAL
+    )
+
+    val previewActions = FaceActions(
+        onBack = {},
+        onCycleMode = {},
+        onToggleFavorite = {},
+        onOptions = {},
+        onPrevious = {},
+        onNext = {},
+        onPlayPause = {},
+        onSeek = {}
+    )
+
+    TapeFace(
+        state = previewState,
+        actions = previewActions
+    )
 }
