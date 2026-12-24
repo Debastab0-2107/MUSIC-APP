@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,11 +100,11 @@ internal fun ClassicPlayer(
         modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.12f), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxWidth().wrapContentHeight(), contentAlignment = Alignment.Center) {
             CassetteFace(artModel = artModel, fallbackRes = fallbackRes, isPlaying = isPlaying)
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(88.dp))
 
         Text(
             text = song?.title ?: "No song selected",

@@ -3,6 +3,9 @@
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.PresetReverb
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 data class EqState(
     val enabled: Boolean = false,
@@ -17,6 +20,7 @@ object AudioFxManager {
     private var bassBoost: BassBoost? = null
     private var reverb: PresetReverb? = null
     private var audioSessionId: Int = 0
+
     @Volatile var state: EqState = EqState()
         private set
     @Volatile var bandCount: Int = 0
@@ -27,9 +31,20 @@ object AudioFxManager {
         private set
     @Volatile var presets: List<String> = emptyList()
         private set
+
+    /** The equalizer itself is ready. */
     @Volatile var available: Boolean = false
         private set
+    /** Each extra is checked on its own, so one missing extra no longer switches everything off. */
+    @Volatile var bassAvailable: Boolean = false
+        private set
+    @Volatile var reverbAvailable: Boolean = false
+        private set
     @Volatile var lastError: String? = null
+        private set
+
+    /** Goes up whenever something here changes, so a screen that reads it redraws. */
+    var revision by mutableIntStateOf(0)
         private set
 
     @Synchronized
@@ -37,22 +52,32 @@ object AudioFxManager {
         if (sessionId == 0 || sessionId == audioSessionId) return
         release()
         audioSessionId = sessionId
-        runCatching {
-            equalizer = Equalizer(0, sessionId)
-            bassBoost = BassBoost(0, sessionId)
-            reverb = PresetReverb(0, sessionId)
-            val eq = equalizer!!
-            bandCount = eq.numberOfBands.toInt()
-            bandLevelRange = eq.bandLevelRange[0].toInt() to eq.bandLevelRange[1].toInt()
-            centerFreqsHz = (0 until bandCount).map { eq.getCenterFreq(it.toShort()) / 1000 }
-            presets = (0 until eq.numberOfPresets.toInt()).map { eq.getPresetName(it.toShort()) }
-            available = true
-            lastError = null
-            if (state.bandLevelsMb.isEmpty()) {
-                state = state.copy(bandLevelsMb = (0 until bandCount).map { eq.getBandLevel(it.toShort()).toInt() })
-            }
-            applyState(state)
-        }.onFailure { e -> available = false; lastError = e.message }
+        val problems = mutableListOf<String>()
+
+        equalizer = runCatching { Equalizer(0, sessionId) }
+            .onFailure { problems.add("equalizer: ${it.message}") }.getOrNull()
+        bassBoost = runCatching { BassBoost(0, sessionId) }
+            .onFailure { problems.add("bass boost: ${it.message}") }.getOrNull()
+        reverb = runCatching { PresetReverb(0, sessionId) }
+            .onFailure { problems.add("reverb: ${it.message}") }.getOrNull()
+
+        equalizer?.let { eq ->
+            runCatching {
+                bandCount = eq.numberOfBands.toInt()
+                bandLevelRange = eq.bandLevelRange[0].toInt() to eq.bandLevelRange[1].toInt()
+                centerFreqsHz = (0 until bandCount).map { eq.getCenterFreq(it.toShort()) / 1000 }
+                presets = (0 until eq.numberOfPresets.toInt()).map { eq.getPresetName(it.toShort()) }
+                if (state.bandLevelsMb.isEmpty()) {
+                    state = state.copy(bandLevelsMb = (0 until bandCount).map { eq.getBandLevel(it.toShort()).toInt() })
+                }
+            }.onFailure { problems.add("equalizer info: ${it.message}") }
+        }
+
+        available = equalizer != null && bandCount > 0
+        bassAvailable = runCatching { bassBoost?.strengthSupported == true }.getOrDefault(false)
+        reverbAvailable = reverb != null
+        lastError = problems.joinToString("; ").ifEmpty { null }
+        applyState(state)
     }
 
     @Synchronized
@@ -76,15 +101,20 @@ object AudioFxManager {
                 }
             }
         }
-        runCatching {
-            bassBoost?.enabled = newState.enabled
-            val strength = newState.bassBoost.coerceIn(0, 1000)
-            bassBoost?.setStrength(strength.toShort())
+        if (bassAvailable) {
+            runCatching {
+                val strength = newState.bassBoost.coerceIn(0, 1000)
+                bassBoost?.setStrength(strength.toShort())
+                bassBoost?.enabled = newState.enabled && strength > 0
+            }
         }
-        runCatching {
-            reverb?.enabled = newState.enabled
-            reverb?.preset = newState.reverbPreset
+        reverb?.let { r ->
+            runCatching {
+                r.preset = newState.reverbPreset
+                r.enabled = newState.enabled && newState.reverbPreset != PresetReverb.PRESET_NONE
+            }
         }
+        revision += 1
     }
 
     fun setEnabled(enabled: Boolean) = applyState(state.copy(enabled = enabled))
@@ -104,5 +134,7 @@ object AudioFxManager {
         runCatching { bassBoost?.release() }
         runCatching { reverb?.release() }
         equalizer = null; bassBoost = null; reverb = null; audioSessionId = 0
+        available = false; bassAvailable = false; reverbAvailable = false
+        revision += 1
     }
 }

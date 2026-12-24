@@ -12,31 +12,37 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import com.example.mymusic.ui.screens.AlbumsScreen
+import com.example.mymusic.ui.screens.ArtistsScreen
+import com.example.mymusic.ui.screens.BottomDock
+import com.example.mymusic.ui.screens.FavoritesScreen
+import com.example.mymusic.ui.screens.FoldersScreen
+import com.example.mymusic.ui.screens.HomeScreen
+import com.example.mymusic.ui.screens.LibraryCallbacks
+import com.example.mymusic.ui.screens.LibraryScreen
+import com.example.mymusic.ui.screens.LocalBottomInset
+import com.example.mymusic.ui.screens.PlaylistsScreen
+import com.example.mymusic.ui.screens.RecentScreen
+import com.example.mymusic.ui.screens.SelectSongsScreen
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -44,9 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.mymusic.ui.PlayerViewModel
 import com.example.mymusic.ui.PlayerViewModelFactory
 import com.example.mymusic.ui.SongRepository
-import com.example.mymusic.ui.screens.HomeScreen
 import com.example.mymusic.ui.screens.LocalHeaderTheme
-import com.example.mymusic.ui.screens.MiniPlayerBar
 import com.example.mymusic.ui.screens.headerThemeFor
 import com.example.mymusic.ui.screens.NowPlayScreen
 import com.example.mymusic.ui.screens.SearchScreen
@@ -124,7 +128,15 @@ class MainActivity : ComponentActivity() {
 }
 
 private object Routes {
+    const val HOME = "home"
     const val LIBRARY = "library"
+    const val ALBUMS = "albums"
+    const val ARTISTS = "artists"
+    const val FOLDERS = "folders"
+    const val FAVORITES = "favorites"
+    const val PLAYLISTS = "playlists"
+    const val RECENT = "recent"
+    const val SELECT = "select"
     const val SEARCH = "search"
     const val PLAYER = "player"
     const val SETTINGS = "settings"
@@ -151,108 +163,92 @@ fun MyMusicApp(
         }
     }
 
-    val showChrome = currentRoute != Routes.PLAYER
+    val showChrome = currentRoute != Routes.PLAYER && currentRoute != Routes.SELECT
 
     val songActions = rememberSongActions(
         onPlayLater = { playerViewModel.playLater(it) },
         onDeleted = { playerViewModel.onSongDeleted(it) }
     )
 
+    // Which of the four dock places is lit up.
+    val dockIndex = when (currentRoute) {
+        Routes.LIBRARY, Routes.ALBUMS, Routes.ARTISTS, Routes.FOLDERS -> 1
+        Routes.SEARCH -> 2
+        Routes.SETTINGS -> 3
+        else -> 0
+    }
+
+    fun go(route: String) {
+        navCtrl.navigate(route) {
+            popUpTo(Routes.HOME) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+    fun openPage(route: String) {
+        navCtrl.navigate(route) { launchSingleTop = true }
+    }
+    fun openPlayer() {
+        if (uiState.currentSong != null) navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+    }
+
+    val callbacks = LibraryCallbacks(
+        onSongClick = { song, list ->
+            playerViewModel.playFromList(song.id, list)
+            navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
+        },
+        onToggleFavorite = { playerViewModel.toggleFavorite(it) },
+        onSortChange = { playerViewModel.setSort(it) },
+        onCreatePlaylist = { playerViewModel.createPlaylist(it) },
+        onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
+        onDeletePlaylist = { playerViewModel.deletePlaylist(it) },
+        onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
+        onRemoveFromPlaylist = { pid, sid -> playerViewModel.removeFromPlaylist(pid, sid) },
+        songsInPlaylist = { playerViewModel.songsInPlaylist(it) },
+        onSongsDeleted = { ids -> ids.forEach { playerViewModel.onSongDeleted(it) } }
+    )
+
+    // Room the floating bottom bar covers, so lists can scroll their last song above it.
+    val bottomInset = 108.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     CompositionLocalProvider(
         LocalSongActions provides songActions,
-        LocalHeaderTheme provides headerThemeFor(uiState.nowPlayingFace)
+        LocalHeaderTheme provides headerThemeFor(uiState.nowPlayingFace),
+        LocalBottomInset provides bottomInset
     ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color(0xFF0F1012),
-            contentWindowInsets = if (currentRoute == Routes.PLAYER)
-                WindowInsets(0)
-            else
-                ScaffoldDefaults.contentWindowInsets,
-            bottomBar = {
-                if (showChrome) {
-                    Column {
-                        MiniPlayerBar(
-                            song = uiState.currentSong,
-                            isPlaying = uiState.isPlaying,
-                            onPlayPause = { playerViewModel.togglePlayPause() },
-                            onOpenPlayer = {
-                                if (uiState.currentSong != null) {
-                                    navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
-                                }
-                            }
-                        )
-                        NavigationBar(
-                            containerColor = Color(0xFF141518),
-                            tonalElevation = 0.dp
-                        ) {
-                            NavigationBarItem(
-                                selected = currentRoute == Routes.LIBRARY,
-                                onClick = {
-                                    navCtrl.navigate(Routes.LIBRARY) {
-                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(Icons.Default.Home, contentDescription = "Library") },
-                                label = { Text("Library") },
-                                colors = navColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentRoute == Routes.SEARCH,
-                                onClick = {
-                                    navCtrl.navigate(Routes.SEARCH) {
-                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                                label = { Text("Search") },
-                                colors = navColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentRoute == Routes.SETTINGS,
-                                onClick = {
-                                    navCtrl.navigate(Routes.SETTINGS) {
-                                        popUpTo(navCtrl.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                                label = { Text("Settings") },
-                                colors = navColors()
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
+        Box(Modifier.fillMaxSize().background(Color(0xFF050506))) {
             NavHost(
                 navController = navCtrl,
-                startDestination = Routes.LIBRARY,
-                modifier = Modifier.padding(innerPadding)
+                startDestination = Routes.HOME,
+                modifier = if (currentRoute == Routes.PLAYER) Modifier.fillMaxSize()
+                else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)
             ) {
-                composable(Routes.LIBRARY) {
+                composable(Routes.HOME) {
                     HomeScreen(
                         uiState = uiState,
-                        selectedTab = playerViewModel.selectedTab.collectAsState().value,
-                        onTabSelect = { playerViewModel.selectTab(it) },
-                        onSongClick = { song, list ->
-                            playerViewModel.playFromList(song.id, list)
-                            navCtrl.navigate(Routes.PLAYER) { launchSingleTop = true }
-                        },
-                        onSortChange = { playerViewModel.setSort(it) },
-                        onCreatePlaylist = { playerViewModel.createPlaylist(it) },
-                        onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
-                        onDeletePlaylist = { playerViewModel.deletePlaylist(it) },
-                        onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
-                        onRemoveFromPlaylist = { pid, sid -> playerViewModel.removeFromPlaylist(pid, sid) },
-                        songsInPlaylist = { playerViewModel.songsInPlaylist(it) }
+                        cb = callbacks,
+                        onOpenFavorites = { openPage(Routes.FAVORITES) },
+                        onOpenPlaylists = { openPage(Routes.PLAYLISTS) },
+                        onOpenRecent = { openPage(Routes.RECENT) },
+                        onOpenSelect = { openPage(Routes.SELECT) }
                     )
                 }
+                composable(Routes.SELECT) { SelectSongsScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.FAVORITES) { FavoritesScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.PLAYLISTS) { PlaylistsScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.RECENT) { RecentScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.LIBRARY) {
+                    LibraryScreen(
+                        uiState = uiState,
+                        cb = callbacks,
+                        onBack = { go(Routes.HOME) },
+                        onOpenAlbums = { openPage(Routes.ALBUMS) },
+                        onOpenArtists = { openPage(Routes.ARTISTS) },
+                        onOpenFolders = { openPage(Routes.FOLDERS) }
+                    )
+                }
+                composable(Routes.ALBUMS) { AlbumsScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.ARTISTS) { ArtistsScreen(uiState, callbacks) { navCtrl.popBackStack() } }
+                composable(Routes.FOLDERS) { FoldersScreen(uiState, callbacks) { navCtrl.popBackStack() } }
                 composable(Routes.SEARCH) {
                     SearchScreen(
                         songs = uiState.songs,
@@ -293,15 +289,25 @@ fun MyMusicApp(
                     )
                 }
             }
+
+            // The floating bar: now-playing pill + menu, over a black fade.
+            if (showChrome) {
+                BottomDock(
+                    song = uiState.currentSong,
+                    isPlaying = uiState.isPlaying,
+                    positionMs = uiState.positionMs,
+                    durationMs = uiState.durationMs,
+                    selectedIndex = dockIndex,
+                    onPlayPause = { playerViewModel.togglePlayPause() },
+                    onNext = { playerViewModel.next() },
+                    onOpenPlayer = { openPlayer() },
+                    onHome = { go(Routes.HOME) },
+                    onLibrary = { go(Routes.LIBRARY) },
+                    onSearch = { go(Routes.SEARCH) },
+                    onSettings = { go(Routes.SETTINGS) },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
     }
 }
-
-@Composable
-private fun navColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Color.White,
-    selectedTextColor = Color.White,
-    indicatorColor = Color(0xFF2A2C31),
-    unselectedIconColor = Color(0xFF9A9DA3),
-    unselectedTextColor = Color(0xFF9A9DA3)
-)

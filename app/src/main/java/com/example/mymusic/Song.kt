@@ -11,7 +11,8 @@ data class Song(
     val albumid: Long?,
     val durationMs: Long = 0L,
     val albumName: String = "",
-    val dateAddedSec: Long = 0L
+    val dateAddedSec: Long = 0L,
+    val folder: String = ""
 ) {
     fun getUri(): Uri {
         return ContentUris.withAppendedId(

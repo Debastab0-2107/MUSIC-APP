@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -66,73 +67,71 @@ fun SearchScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF191A1E), Color(0xFF0F1012), Color(0xFF0B0C0E))))
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "Search",
-            color = LocalHeaderTheme.current.accent,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.SemiBold,
+    val theme = LocalHeaderTheme.current
+    val listState = rememberLazyListState()
+
+    ThemedPage {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Brush.horizontalGradient(listOf(LocalHeaderTheme.current.band, LocalHeaderTheme.current.band.copy(alpha = 0.15f))))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        )
+                .fillMaxSize()
+                .padding(horizontal = 12.dp)
+        ) {
+            PageTitle(title = "Search", subtitle = "${songs.size} songs on this device", onBack = null)
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            placeholder = { Text("Songs, artists, albums", color = Color.White.copy(alpha = 0.45f)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.7f)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = Color.White.copy(alpha = 0.8f))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(20.dp),
+                placeholder = { Text("Songs, artists, albums", color = Color.White.copy(alpha = 0.45f)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = theme.accent) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = Color.White.copy(alpha = 0.8f))
+                        }
                     }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color.White.copy(alpha = 0.35f),
-                unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
-                focusedContainerColor = Color(0xFF1A1C20),
-                unfocusedContainerColor = Color(0xFF1A1C20),
-                cursorColor = Color.White
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = theme.accent.copy(alpha = 0.8f),
+                    unfocusedBorderColor = theme.accent.copy(alpha = 0.3f),
+                    focusedContainerColor = theme.band.copy(alpha = 0.35f),
+                    unfocusedContainerColor = theme.band.copy(alpha = 0.25f),
+                    cursorColor = theme.accent
+                )
             )
-        )
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
-        when {
-            songs.isEmpty() -> EmptyState("No music found", "Add audio files to this device, then reopen the app.")
-            query.isNotBlank() && filtered.isEmpty() -> EmptyState("No matches", "Try a different song, artist, or album name.")
-            else -> {
-                val list = filtered
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    items(list, key = { it.id }) { song ->
-                        val active = song.id == currentSongId
-                        SearchRow(
-                            song = song,
-                            isActive = active,
-                            isPlaying = active && isPlaying,
-                            onClick = { onSongClick(song) }
+            when {
+                songs.isEmpty() -> EmptyState("No music found", "Add audio files to this device, then reopen the app.")
+                query.isNotBlank() && filtered.isEmpty() -> EmptyState("No matches", "Try a different song, artist, or album name.")
+                else -> {
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(end = 8.dp, top = 4.dp, bottom = LocalBottomInset.current + 12.dp)
+                        ) {
+                            items(filtered, key = { it.id }) { song ->
+                                val active = song.id == currentSongId
+                                SearchRow(
+                                    song = song,
+                                    isActive = active,
+                                    isPlaying = active && isPlaying,
+                                    onClick = { onSongClick(song) }
+                                )
+                            }
+                        }
+                        SlickScrollbar(
+                            state = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            label = { i -> filtered.getOrNull(i)?.title?.trim()?.firstOrNull()?.uppercaseChar()?.toString().orEmpty() }
                         )
                     }
-                    item { Spacer(Modifier.height(16.dp)) }
                 }
             }
         }

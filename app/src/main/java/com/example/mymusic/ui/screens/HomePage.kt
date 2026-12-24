@@ -1,11 +1,8 @@
-﻿
-package com.example.mymusic.ui.screens
+﻿package com.example.mymusic.ui.screens
 
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,32 +13,35 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults.SecondaryIndicator
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,614 +52,404 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.mymusic.R
 import com.example.mymusic.Song
 import com.example.mymusic.ui.ArtworkResolver
-import com.example.mymusic.ui.LibraryTab
 import com.example.mymusic.ui.PlayerUiState
 import com.example.mymusic.ui.Playlist
-import com.example.mymusic.ui.PlaybackMode
 import com.example.mymusic.ui.SortOption
 import java.util.Locale
+
+/** Everything the library pages can do, bundled so it can be handed around easily. */
+class LibraryCallbacks(
+    val onSongClick: (Song, List<Song>) -> Unit,
+    val onToggleFavorite: (Long) -> Unit,
+    val onSortChange: (SortOption) -> Unit,
+    val onCreatePlaylist: (String) -> Unit,
+    val onCreatePlaylistWithSong: (String, Long) -> Unit,
+    val onDeletePlaylist: (Long) -> Unit,
+    val onAddToPlaylist: (Long, Long) -> Unit,
+    val onRemoveFromPlaylist: (Long, Long) -> Unit,
+    val songsInPlaylist: (Playlist) -> List<Song>,
+    val onSongsDeleted: (List<Long>) -> Unit
+)
+
+
+/**
+ * Frosted-glass look: a see-through white fill that is a little brighter at the top,
+ * and a thin white edge. Pass a [tint] to colour the glass (the playing song uses the theme colour).
+ */
+fun Modifier.glass(
+    shape: Shape,
+    tint: Color = Color.White,
+    fill: Float = 0.12f,
+    borderAlpha: Float = 0.40f,
+    borderTint: Color = Color.White
+): Modifier = this
+    .clip(shape)
+    .background(Brush.verticalGradient(listOf(tint.copy(alpha = fill * 1.6f), tint.copy(alpha = fill * 0.55f))))
+    .border(
+        BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(borderTint.copy(alpha = borderAlpha), borderTint.copy(alpha = borderAlpha * 0.3f)))
+        ),
+        shape
+    )
+
+// ───────────────────────────── Home ─────────────────────────────
 
 @Composable
 fun HomeScreen(
     uiState: PlayerUiState,
-    selectedTab: LibraryTab,
-    onTabSelect: (LibraryTab) -> Unit,
-    onSongClick: (Song, List<Song>) -> Unit,
-    onSortChange: (SortOption) -> Unit,
-    onCreatePlaylist: (String) -> Unit,
-    onCreatePlaylistWithSong: (String, Long) -> Unit,
-    onDeletePlaylist: (Long) -> Unit,
-    onAddToPlaylist: (Long, Long) -> Unit,
-    onRemoveFromPlaylist: (Long, Long) -> Unit,
-    songsInPlaylist: (Playlist) -> List<Song>
+    cb: LibraryCallbacks,
+    onOpenFavorites: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onOpenRecent: () -> Unit,
+    onOpenSelect: () -> Unit
 ) {
     val songs = uiState.songs
     val favorites = remember(songs, uiState.favoriteIds) {
         songs.filter { uiState.favoriteIds.contains(it.id) }
     }
-    val albums = remember(songs) {
-        songs.groupBy { it.albumName.ifBlank { "Unknown Album" } }
-    }
-    val artists = remember(songs) {
-        songs.groupBy { it.artist.ifBlank { "Unknown Artist" } }
-    }
 
-    var showSortMenu by remember { mutableStateOf(false) }
-    var showCreatePlaylist by remember { mutableStateOf(false) }
-    var newPlaylistName by remember { mutableStateOf("") }
-    var addSongTarget by remember { mutableStateOf<Song?>(null) }
-    var createForSong by remember { mutableStateOf<Song?>(null) }
-    var newPlaylistForSongName by remember { mutableStateOf("") }
-    var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
-
-    val header = LocalHeaderTheme.current
-
-    // Main screen background
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF191A1E),
-                        Color(0xFF0F1012),
-                        Color(0xFF0B0C0E)
-                    )
-                )
+    PlaylistDialogHost(uiState.playlists, cb) { addTo, createFor ->
+        ThemedPage {
+            SongList(
+                songs = songs,
+                currentSongId = uiState.currentSong?.id,
+                isPlaying = uiState.isPlaying,
+                favoriteIds = uiState.favoriteIds,
+                cb = cb,
+                onAddToPlaylist = addTo,
+                onCreatePlaylistWithSong = createFor,
+                headerItems = 3,
+                header = {
+                    item(key = "home_title") {
+                        PageTitle(
+                            title = "Music Library",
+                            subtitle = "Local Music on Device • ${songs.size} tracks",
+                            onBack = null,
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    SortPill(uiState.sortOption, cb.onSortChange)
+                                    Spacer(Modifier.width(8.dp))
+                                    GlassIconButton(Icons.Default.Checklist, "Select songs", onOpenSelect)
+                                }
+                            }
+                        )
+                    }
+                    item(key = "home_cards") {
+                        ShortcutCards(
+                            favorites = favorites,
+                            playlistCount = uiState.playlists.size,
+                            recentCount = uiState.recentlyPlayed.size,
+                            onFavorites = onOpenFavorites,
+                            onPlaylists = onOpenPlaylists,
+                            onRecent = onOpenRecent
+                        )
+                    }
+                    item(key = "home_all") {
+                        Text(
+                            "All Songs",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)
+                        )
+                        if (uiState.isLoading) {
+                            Hint("Loading your music…")
+                        } else if (songs.isEmpty()) {
+                            Hint("No music found. Add audio files to this device, then reopen the app.")
+                        }
+                    }
+                }
             )
-    ) {
+        }
+    }
+}
 
-        // HEADER + SHORTCUTS WITH CONTINUOUS THEME GRADIENT
-        Column(
-            modifier = Modifier
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        color = Color.White.copy(alpha = 0.55f),
+        fontSize = 13.sp,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+    )
+}
+
+/** Black page with a soft glow of the theme colour at the top. */
+@Composable
+fun ThemedPage(content: @Composable () -> Unit) {
+    val theme = LocalHeaderTheme.current
+    Box(Modifier.fillMaxSize().background(Color(0xFF050506))) {
+        Box(
+            Modifier
                 .fillMaxWidth()
+                .height(360.dp)
                 .background(
                     Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to header.band,
-                            0.35f to header.band.copy(alpha = 0.85f),
-                            0.70f to header.band.copy(alpha = 0.45f),
-                            1.0f to Color(0xFF0F1012)
-                        )
+                        listOf(theme.band.copy(alpha = 0.55f), theme.band.copy(alpha = 0.18f), Color.Transparent)
                     )
                 )
-        ) {
-
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 22.dp,
-                        bottom = 12.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Your Library",
-                        color = header.accent,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Spacer(Modifier.height(2.dp))
-
-                    Text(
-                        text = "Local music on this device",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 13.sp
-                    )
-                }
-
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier.clickable {
-                            showSortMenu = true
-                        }
-                    ) {
-                        Row(
-                            Modifier.padding(
-                                horizontal = 10.dp,
-                                vertical = 8.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Sort",
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 12.sp
-                            )
-
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = "Sort",
-                                tint = Color.White.copy(alpha = 0.9f)
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false }
-                    ) {
-                        SortOption.entries.forEach { opt ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        opt.label +
-                                                if (opt == uiState.sortOption) "  ✓" else ""
-                                    )
-                                },
-                                onClick = {
-                                    onSortChange(opt)
-                                    showSortMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Compact theme-based shortcut cards
-            LibraryCards(
-                onTabSelect = onTabSelect,
-                themeColor = header.band
-            )
-
-            Spacer(Modifier.height(14.dp))
-        }
-
-        // CATEGORY TABS
-        ScrollableTabRow(
-            selectedTabIndex = LibraryTab.entries.indexOf(selectedTab),
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-            edgePadding = 12.dp,
-            indicator = { tabPositions ->
-                val idx = LibraryTab.entries.indexOf(selectedTab)
-                if (idx in tabPositions.indices) {
-                    SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tabPositions[idx]),
-                        color = header.accent
-                    )
-                }
-            },
-            divider = {}
-        ) {
-            LibraryTab.entries.forEach { tab ->
-                Tab(
-                    selected = selectedTab == tab,
-                    onClick = { onTabSelect(tab) },
-                    text = {
-                        Text(
-                            tab.label,
-                            color = if (selectedTab == tab)
-                                header.accent
-                            else
-                                Color.White.copy(alpha = 0.6f),
-                            maxLines = 1
-                        )
-                    }
-                )
-            }
-        }
-
-        // CONTENT
-        when {
-            uiState.isLoading -> {
-                Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = Color.White)
-                }
-            }
-
-            songs.isEmpty() -> {
-                EmptyState(
-                    title = "No music found",
-                    subtitle = "Add audio files to this device, then reopen the app."
-                )
-            }
-
-            else -> {
-                when (selectedTab) {
-
-                    LibraryTab.SONGS -> SongList(
-                        songs = songs,
-                        currentSongId = uiState.currentSong?.id,
-                        isPlaying = uiState.isPlaying,
-                        onSongClick = { song -> onSongClick(song, songs) },
-                        onAddToPlaylist = { addSongTarget = it },
-                        onCreatePlaylistWithSong = { createForSong = it }
-                    )
-
-                    LibraryTab.FAVORITES -> {
-                        if (favorites.isEmpty()) {
-                            EmptyState(
-                                "No favorites yet",
-                                "Tap the heart on Now Playing to save songs here."
-                            )
-                        } else {
-                            SongList(
-                                songs = favorites,
-                                currentSongId = uiState.currentSong?.id,
-                                isPlaying = uiState.isPlaying,
-                                onSongClick = { song ->
-                                    onSongClick(song, favorites)
-                                },
-                                onAddToPlaylist = { addSongTarget = it },
-                                onCreatePlaylistWithSong = { createForSong = it }
-                            )
-                        }
-                    }
-
-                    LibraryTab.ALBUMS -> GroupedList(
-                        groups = albums,
-                        currentSongId = uiState.currentSong?.id,
-                        isPlaying = uiState.isPlaying,
-                        onSongClick = { song, groupSongs ->
-                            onSongClick(song, groupSongs)
-                        },
-                        onAddToPlaylist = { addSongTarget = it },
-                        onCreatePlaylistWithSong = { createForSong = it }
-                    )
-
-                    LibraryTab.ARTISTS -> GroupedList(
-                        groups = artists,
-                        currentSongId = uiState.currentSong?.id,
-                        isPlaying = uiState.isPlaying,
-                        onSongClick = { song, groupSongs ->
-                            onSongClick(song, groupSongs)
-                        },
-                        onAddToPlaylist = { addSongTarget = it },
-                        onCreatePlaylistWithSong = { createForSong = it }
-                    )
-
-                    LibraryTab.RECENT -> {
-                        val recent = uiState.recentlyPlayed
-
-                        if (recent.isEmpty()) {
-                            EmptyState(
-                                "No recent plays",
-                                "Songs you play will appear here (last 150)."
-                            )
-                        } else {
-                            SongList(
-                                songs = recent,
-                                currentSongId = uiState.currentSong?.id,
-                                isPlaying = uiState.isPlaying,
-                                onSongClick = { song ->
-                                    onSongClick(song, recent)
-                                },
-                                onAddToPlaylist = { addSongTarget = it },
-                                onCreatePlaylistWithSong = { createForSong = it }
-                            )
-                        }
-                    }
-
-                    LibraryTab.PLAYLISTS -> PlaylistsPanel(
-                        playlists = uiState.playlists,
-                        selectedPlaylistId = selectedPlaylistId,
-                        onSelect = {
-                            selectedPlaylistId =
-                                if (selectedPlaylistId == it) null else it
-                        },
-                        onCreate = { showCreatePlaylist = true },
-                        onDelete = {
-                            onDeletePlaylist(it)
-                            if (selectedPlaylistId == it) {
-                                selectedPlaylistId = null
-                            }
-                        },
-                        songsInPlaylist = songsInPlaylist,
-                        currentSongId = uiState.currentSong?.id,
-                        isPlaying = uiState.isPlaying,
-                        onSongClick = onSongClick,
-                        onRemoveFromPlaylist = onRemoveFromPlaylist
-                    )
-                }
-            }
-        }
-    }
-
-    // CREATE PLAYLIST DIALOG
-    if (showCreatePlaylist) {
-        AlertDialog(
-            onDismissRequest = {
-                showCreatePlaylist = false
-                newPlaylistName = ""
-            },
-            containerColor = Color(0xFF1D1F24),
-            title = { Text("New playlist", color = Color.White) },
-            text = {
-                OutlinedTextField(
-                    value = newPlaylistName,
-                    onValueChange = { newPlaylistName = it },
-                    singleLine = true,
-                    placeholder = { Text("Playlist name") },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color.White.copy(alpha = 0.4f),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                        cursorColor = Color.White,
-                        focusedContainerColor = Color(0xFF23252A),
-                        unfocusedContainerColor = Color(0xFF23252A)
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onCreatePlaylist(newPlaylistName)
-                        newPlaylistName = ""
-                        showCreatePlaylist = false
-                    }
-                ) {
-                    Text("Create")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showCreatePlaylist = false
-                        newPlaylistName = ""
-                    }
-                ) {
-                    Text("Cancel")
-                }
-            }
         )
-    }
-
-    // ADD TO PLAYLIST DIALOG
-    if (addSongTarget != null) {
-        val target = addSongTarget!!
-
-        AlertDialog(
-            onDismissRequest = { addSongTarget = null },
-            containerColor = Color(0xFF1D1F24),
-            title = { Text("Add to playlist", color = Color.White) },
-            text = {
-                if (uiState.playlists.isEmpty()) {
-                    Text(
-                        "No playlists yet. Create one from the Playlists tab.",
-                        color = Color.White.copy(alpha = 0.75f)
-                    )
-                } else {
-                    Column {
-                        uiState.playlists.forEach { p ->
-                            Text(
-                                p.name,
-                                color = Color.White,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onAddToPlaylist(p.id, target.id)
-                                        addSongTarget = null
-                                    }
-                                    .padding(vertical = 10.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { addSongTarget = null }) {
-                    Text("Close")
-                }
-            }
-        )
-    }
-
-    // CREATE PLAYLIST WITH SONG DIALOG
-    if (createForSong != null) {
-        val song = createForSong!!
-
-        AlertDialog(
-            onDismissRequest = {
-                createForSong = null
-                newPlaylistForSongName = ""
-            },
-            containerColor = Color(0xFF1D1F24),
-            title = { Text("Create playlist", color = Color.White) },
-            text = {
-                Column {
-                    Text(
-                        "A new playlist will be created with \"${song.title}\" added immediately.",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 12.sp
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = newPlaylistForSongName,
-                        onValueChange = { newPlaylistForSongName = it },
-                        singleLine = true,
-                        placeholder = { Text("Playlist name") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color.White.copy(alpha = 0.4f),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                            cursorColor = Color.White,
-                            focusedContainerColor = Color(0xFF23252A),
-                            unfocusedContainerColor = Color(0xFF23252A)
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onCreatePlaylistWithSong(
-                            newPlaylistForSongName.trim(),
-                            song.id
-                        )
-                        newPlaylistForSongName = ""
-                        createForSong = null
-                    }
-                ) {
-                    Text("Create & add")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        createForSong = null
-                        newPlaylistForSongName = ""
-                    }
-                ) {
-                    Text("Cancel")
-                }
-            }
-        )
+        content()
     }
 }
 
-// THEME-BASED LIBRARY SHORTCUTS
+/** Big title with an optional back arrow and a right-hand extra. */
 @Composable
-private fun LibraryCards(
-    onTabSelect: (LibraryTab) -> Unit,
-    themeColor: Color
+fun PageTitle(
+    title: String,
+    subtitle: String,
+    onBack: (() -> Unit)?,
+    trailing: (@Composable () -> Unit)? = null
 ) {
-    val deep = lerp(themeColor, Color.Black, 0.25f)
-    val medium = themeColor
-    val light = lerp(themeColor, Color.White, 0.18f)
-    val lighter = lerp(themeColor, Color.White, 0.28f)
+    val theme = LocalHeaderTheme.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            }
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+            Spacer(Modifier.width(8.dp))
+        }
+    }
+}
+
+/** Round glass button with an icon. */
+@Composable
+fun GlassIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val theme = LocalHeaderTheme.current
+    Box(
+        Modifier
+            .size(44.dp)
+            .glass(CircleShape, tint = Color.White, fill = 0.12f, borderAlpha = 0.45f)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = theme.accent, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Sort is just a symbol now; tap it to pick the order. */
+@Composable
+fun SortPill(current: SortOption, onChange: (SortOption) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        GlassIconButton(Icons.AutoMirrored.Filled.Sort, "Sort") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SortOption.entries.forEach { opt ->
+                DropdownMenuItem(
+                    text = { Text(opt.label + if (opt == current) "  ✓" else "") },
+                    onClick = { onChange(opt); open = false }
+                )
+            }
+        }
+    }
+}
+
+// ─────────────────────── Favourites / Playlist / Recent cards ───────────────────────
+
+@Composable
+private fun ShortcutCards(
+    favorites: List<Song>,
+    playlistCount: Int,
+    recentCount: Int,
+    onFavorites: () -> Unit,
+    onPlaylists: () -> Unit,
+    onRecent: () -> Unit
+) {
+    val theme = LocalHeaderTheme.current
+    val cardShape = RoundedCornerShape(22.dp)
+    val cardBrush = Brush.linearGradient(
+        listOf(lerp(theme.band, Color.Black, 0.15f), lerp(theme.band, Color.Black, 0.65f))
+    )
 
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        LibraryCard(
-            "Favourites",
-            Icons.Default.Favorite,
-            deep,
-            medium,
-            Modifier.weight(1f)
+        // Tall Favourites card with a fan of covers.
+        Column(
+            Modifier
+                .weight(1f)
+                .height(190.dp)
+                .clip(cardShape)
+                .background(cardBrush)
+                .glass(cardShape, fill = 0.10f, borderAlpha = 0.45f)
+                .clickable(onClick = onFavorites)
+                .padding(14.dp)
         ) {
-            onTabSelect(LibraryTab.FAVORITES)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(theme.accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Favorite, null, tint = theme.accent, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Favorites", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${favorites.size} songs", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.BottomCenter) {
+                val shown = favorites.take(3)
+                if (shown.isEmpty()) {
+                    Icon(Icons.Default.FavoriteBorder, null, tint = theme.accent.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
+                } else {
+                    val tilts = listOf(-12f, 0f, 12f)
+                    val shifts = listOf((-34).dp, 0.dp, 34.dp)
+                    val slots = when (shown.size) { 1 -> listOf(1); 2 -> listOf(0, 2); else -> listOf(0, 1, 2) }
+                    // Side covers first, so the middle one sits on top.
+                    shown.indices.sortedBy { if (slots[it] == 1) 1 else 0 }.forEach { i ->
+                        val slot = slots[i]
+                        Cover(
+                            song = shown[i],
+                            size = 54.dp,
+                            corner = 10.dp,
+                            modifier = Modifier
+                                .offset(x = shifts[slot])
+                                .rotate(tilts[slot])
+                        )
+                    }
+                }
+            }
         }
 
-        LibraryCard(
-            "Playlists",
-            Icons.AutoMirrored.Filled.QueueMusic,
-            medium,
-            light,
-            Modifier.weight(1f)
-        ) {
-            onTabSelect(LibraryTab.PLAYLISTS)
-        }
-
-        LibraryCard(
-            "Recent",
-            Icons.Default.History,
-            light,
-            lighter,
-            Modifier.weight(1f)
-        ) {
-            onTabSelect(LibraryTab.RECENT)
+        // Playlist and Recent stacked.
+        Column(Modifier.weight(1f).height(190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmallCard(Icons.AutoMirrored.Filled.QueueMusic, "Playlist", "$playlistCount", cardBrush, Modifier.weight(1f), onPlaylists)
+            SmallCard(Icons.Default.History, "Recent", "$recentCount", cardBrush, Modifier.weight(1f), onRecent)
         }
     }
 }
 
 @Composable
-private fun LibraryCard(
-    label: String,
+private fun SmallCard(
     icon: ImageVector,
-    start: Color,
-    end: Color,
+    label: String,
+    count: String,
+    brush: Brush,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    Column(
+    val theme = LocalHeaderTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(start, end)
-                )
-            )
+            .fillMaxWidth()
+            .clip(shape)
+            .background(brush)
+            .glass(shape, fill = 0.10f, borderAlpha = 0.45f)
             .clickable(onClick = onClick)
-            .padding(
-                horizontal = 11.dp,
-                vertical = 9.dp
-            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(21.dp)
-        )
-
-        Spacer(Modifier.height(5.dp))
-
-        Text(
-            label,
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Icon(icon, null, tint = theme.accent, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(count, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = theme.accent, modifier = Modifier.size(22.dp))
     }
 }
 
+@Composable
+fun Cover(song: Song, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, circle: Boolean = false) {
+    AsyncImage(
+        model = ArtworkResolver.modelFor(song),
+        contentDescription = "Album art",
+        modifier = modifier
+            .size(size)
+            .clip(if (circle) CircleShape else RoundedCornerShape(corner))
+            .background(Color(0xFF2A2B30)),
+        contentScale = ContentScale.Crop,
+        fallback = painterResource(ArtworkResolver.fallbackFor(song)),
+        error = painterResource(ArtworkResolver.fallbackFor(song))
+    )
+}
+
+// ───────────────────────────── Song list ─────────────────────────────
+
+/**
+ * A list of songs with the slick scroll handle on the right.
+ * [header] adds extra items above the songs; say how many in [headerItems] so the letter bubble is right.
+ */
 @Composable
 fun SongList(
     songs: List<Song>,
     currentSongId: Long?,
     isPlaying: Boolean,
-    onSongClick: (Song) -> Unit,
+    favoriteIds: Set<Long>,
+    cb: LibraryCallbacks,
     modifier: Modifier = Modifier,
     onAddToPlaylist: ((Song) -> Unit)? = null,
-    onCreatePlaylistWithSong: ((Song) -> Unit)? = null
+    onCreatePlaylistWithSong: ((Song) -> Unit)? = null,
+    playQueue: List<Song> = songs,
+    headerItems: Int = 0,
+    header: (LazyListScope.() -> Unit)? = null
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        items(songs, key = { it.id }) { song ->
-            val active = song.id == currentSongId
-
-            SongRow(
-                song = song,
-                isActive = active,
-                isPlaying = active && isPlaying,
-                onClick = { onSongClick(song) },
-                onAddToPlaylist = onAddToPlaylist?.let { cb -> { cb(song) } },
-                onCreatePlaylistWithSong = onCreatePlaylistWithSong?.let { cb -> { cb(song) } }
+    val listState = rememberLazyListState()
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp, end = 16.dp, top = 4.dp,
+                bottom = LocalBottomInset.current + 12.dp
             )
+        ) {
+            header?.invoke(this)
+            items(songs, key = { it.id }) { song ->
+                val active = song.id == currentSongId
+                SongRow(
+                    song = song,
+                    isActive = active,
+                    isPlaying = active && isPlaying,
+                    onClick = { cb.onSongClick(song, playQueue) },
+                    isFavorite = favoriteIds.contains(song.id),
+                    onToggleFavorite = { cb.onToggleFavorite(song.id) },
+                    onAddToPlaylist = onAddToPlaylist?.let { f -> { f(song) } },
+                    onCreatePlaylistWithSong = onCreatePlaylistWithSong?.let { f -> { f(song) } }
+                )
+            }
         }
-
-        item { Spacer(Modifier.height(16.dp)) }
+        SlickScrollbar(
+            state = listState,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            label = { index ->
+                songs.getOrNull(index - headerItems)?.title?.trim()?.firstOrNull()
+                    ?.uppercaseChar()?.toString().orEmpty()
+            }
+        )
     }
 }
 
@@ -670,57 +460,42 @@ fun SongRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onCreatePlaylistWithSong: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
-    var showRowMenu by remember { mutableStateOf(false) }
-    val header = LocalHeaderTheme.current
+    var showMenu by remember { mutableStateOf(false) }
+    val theme = LocalHeaderTheme.current
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (isActive) header.band.copy(alpha = 0.45f)
-                else Color.Transparent
+            .padding(vertical = 3.dp)
+            .then(
+                if (isActive) Modifier.glass(RoundedCornerShape(18.dp), tint = theme.accent, fill = 0.20f, borderAlpha = 0.65f, borderTint = theme.accent)
+                else Modifier.glass(RoundedCornerShape(18.dp), tint = Color.White, fill = 0.08f, borderAlpha = 0f)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box {
-            AsyncImage(
-                model = ArtworkResolver.modelFor(song),
-                contentDescription = "Album art",
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2A2B30)),
-                contentScale = ContentScale.Crop,
-                fallback = painterResource(ArtworkResolver.fallbackFor(song)),
-                error = painterResource(ArtworkResolver.fallbackFor(song))
-            )
-        }
-
+        Cover(song, 56.dp, 12.dp)
         Spacer(Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(Modifier.weight(1f)) {
             Text(
-                text = song.title,
-                color = if (isActive) header.accent
-                else Color.White.copy(alpha = 0.95f),
-                fontSize = 15.sp,
-                fontWeight = if (isActive) FontWeight.SemiBold
-                else FontWeight.Normal,
+                song.title,
+                color = if (isActive) theme.accent else Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(Modifier.height(3.dp))
-
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = song.artist.ifBlank { "Unknown Artist" },
+                "${song.artist.ifBlank { "Unknown Artist" }} (${formatDuration(song.durationMs)})",
                 color = Color.White.copy(alpha = 0.58f),
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -728,212 +503,158 @@ fun SongRow(
             )
         }
 
-        Spacer(Modifier.width(8.dp))
-
-        Text(
-            text = formatDuration(song.durationMs),
-            color = Color.White.copy(alpha = 0.45f),
-            fontSize = 12.sp
-        )
-
         if (isActive) {
-            Spacer(Modifier.width(8.dp))
-
-            Text(
-                text = if (isPlaying) "PLAYING" else "PAUSED",
-                color = Color.White.copy(alpha = 0.75f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp
-            )
+            PlayingBars(isPlaying, theme.accent, Modifier.padding(horizontal = 6.dp).size(width = 18.dp, height = 16.dp))
         }
 
-        IconButton(
-            onClick = { showRowMenu = true },
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                Icons.Default.MoreVert,
-                contentDescription = "Song options",
-                tint = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        if (showRowMenu) {
-            SongMenuSheet(
-                song = song,
-                onDismiss = { showRowMenu = false },
-                onAddToPlaylist = onAddToPlaylist,
-                items = listOfNotNull(
-                    onCreatePlaylistWithSong?.let {
-                        SheetItem(
-                            Icons.Default.Add,
-                            "New playlist with this song",
-                            it
-                        )
-                    }
+        if (onToggleFavorite != null) {
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favorite",
+                    tint = if (isFavorite) theme.accent else Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(22.dp)
                 )
-            )
+            }
         }
 
         if (onRemoveFromPlaylist != null) {
-            IconButton(
-                onClick = onRemoveFromPlaylist,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Remove from playlist",
-                    tint = Color.White.copy(alpha = 0.65f),
-                    modifier = Modifier.size(18.dp)
-                )
+            IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Default.Delete, "Remove from playlist", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(20.dp))
             }
         }
-    }
-}
 
-@Composable
-private fun GroupedList(
-    groups: Map<String, List<Song>>,
-    currentSongId: Long?,
-    isPlaying: Boolean,
-    onSongClick: (Song, List<Song>) -> Unit,
-    onAddToPlaylist: ((Song) -> Unit)? = null,
-    onCreatePlaylistWithSong: ((Song) -> Unit)? = null
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        groups.entries
-            .sortedBy { it.key.lowercase(Locale.getDefault()) }
-            .forEach { (name, groupSongs) ->
+        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Default.MoreVert, "Song options", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(20.dp))
+        }
 
-                item(key = "header_$name") {
-                    val header = LocalHeaderTheme.current
-
-                    Text(
-                        text = name,
-                        color = header.accent,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        header.band,
-                                        header.band.copy(alpha = 0.15f)
-                                    )
-                                )
-                            )
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-
-                items(groupSongs, key = { "${name}_${it.id}" }) { song ->
-                    val active = song.id == currentSongId
-
-                    SongRow(
-                        song = song,
-                        isActive = active,
-                        isPlaying = active && isPlaying,
-                        onClick = { onSongClick(song, groupSongs) },
-                        onAddToPlaylist = onAddToPlaylist?.let { cb -> { cb(song) } },
-                        onCreatePlaylistWithSong = onCreatePlaylistWithSong?.let { cb -> { cb(song) } }
-                    )
-                }
-            }
-
-        item { Spacer(Modifier.height(16.dp)) }
-    }
-}
-
-@Composable
-fun MiniPlayerBar(
-    song: Song?,
-    isPlaying: Boolean,
-    onPlayPause: () -> Unit,
-    onOpenPlayer: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (song == null) return
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clickable(onClick = onOpenPlayer),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1D1F24),
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AsyncImage(
-                model = ArtworkResolver.modelFor(song),
-                contentDescription = "Album art",
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2A2B30)),
-                contentScale = ContentScale.Crop,
-                fallback = painterResource(ArtworkResolver.fallbackFor(song)),
-                error = painterResource(ArtworkResolver.fallbackFor(song))
+        if (showMenu) {
+            SongMenuSheet(
+                song = song,
+                onDismiss = { showMenu = false },
+                onAddToPlaylist = onAddToPlaylist,
+                items = listOfNotNull(
+                    onCreatePlaylistWithSong?.let { SheetItem(Icons.Default.Add, "New playlist with this song", it) }
+                )
             )
-
-            Spacer(Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Medium
-                )
-
-                Text(
-                    text = song.artist.ifBlank { "Unknown Artist" },
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            IconButton(
-                onClick = onPlayPause,
-                modifier = Modifier.size(44.dp)
-            ) {
-                if (isPlaying) {
-                    Icon(
-                        painter = painterResource(R.drawable.pause),
-                        contentDescription = "Pause",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
         }
     }
 }
+
+// ───────────────────────────── Playlist dialogs ─────────────────────────────
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedBorderColor = Color.White.copy(alpha = 0.4f),
+    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+    cursorColor = Color.White,
+    focusedContainerColor = Color(0xFF23252A),
+    unfocusedContainerColor = Color(0xFF23252A)
+)
+
+/**
+ * Holds the two song dialogs ("Add to playlist" and "New playlist with this song")
+ * so every list page can open them with the same two functions.
+ */
+@Composable
+fun PlaylistDialogHost(
+    playlists: List<Playlist>,
+    cb: LibraryCallbacks,
+    content: @Composable (addTo: (Song) -> Unit, createFor: (Song) -> Unit) -> Unit
+) {
+    var addTarget by remember { mutableStateOf<Song?>(null) }
+    var createTarget by remember { mutableStateOf<Song?>(null) }
+    var newName by remember { mutableStateOf("") }
+
+    content({ addTarget = it }, { createTarget = it })
+
+    addTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { addTarget = null },
+            containerColor = Color(0xFF1D1F24),
+            title = { Text("Add to playlist", color = Color.White) },
+            text = {
+                if (playlists.isEmpty()) {
+                    Text("No playlists yet. Create one from the Playlist page.", color = Color.White.copy(alpha = 0.75f))
+                } else {
+                    Column {
+                        playlists.forEach { p ->
+                            Text(
+                                p.name,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { cb.onAddToPlaylist(p.id, target.id); addTarget = null }
+                                    .padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { addTarget = null }) { Text("Close") } }
+        )
+    }
+
+    createTarget?.let { song ->
+        AlertDialog(
+            onDismissRequest = { createTarget = null; newName = "" },
+            containerColor = Color(0xFF1D1F24),
+            title = { Text("Create playlist", color = Color.White) },
+            text = {
+                Column {
+                    Text(
+                        "A new playlist will be created with \"${song.title}\" added immediately.",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        placeholder = { Text("Playlist name") },
+                        colors = fieldColors()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    cb.onCreatePlaylistWithSong(newName.trim(), song.id)
+                    newName = ""
+                    createTarget = null
+                }) { Text("Create & add") }
+            },
+            dismissButton = { TextButton(onClick = { createTarget = null; newName = "" }) { Text("Cancel") } }
+        )
+    }
+}
+
+/** Dialog that asks for a playlist name. */
+@Composable
+fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1D1F24),
+        title = { Text("New playlist", color = Color.White) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { Text("Playlist name") },
+                colors = fieldColors()
+            )
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name); onDismiss() }) { Text("Create") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+// ───────────────────────────── Shared bits ─────────────────────────────
 
 @Composable
 fun EmptyState(
@@ -941,31 +662,15 @@ fun EmptyState(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp)
         ) {
-            Text(
-                "♪",
-                color = Color.White.copy(alpha = 0.35f),
-                fontSize = 40.sp
-            )
-
+            Text("♪", color = Color.White.copy(alpha = 0.35f), fontSize = 40.sp)
             Spacer(Modifier.height(12.dp))
-
-            Text(
-                title,
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-
             Text(
                 subtitle,
                 color = Color.White.copy(alpha = 0.6f),
@@ -982,270 +687,4 @@ fun formatDuration(ms: Long): String {
     val m = total / 60
     val s = total % 60
     return String.format(Locale.getDefault(), "%d:%02d", m, s)
-}
-
-@Composable
-private fun PlaylistsPanel(
-    playlists: List<Playlist>,
-    selectedPlaylistId: Long?,
-    onSelect: (Long) -> Unit,
-    onCreate: () -> Unit,
-    onDelete: (Long) -> Unit,
-    songsInPlaylist: (Playlist) -> List<Song>,
-    currentSongId: Long?,
-    isPlaying: Boolean,
-    onSongClick: (Song, List<Song>) -> Unit,
-    onRemoveFromPlaylist: (Long, Long) -> Unit
-) {
-    Column(Modifier.fillMaxSize()) {
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Your playlists",
-                color = LocalHeaderTheme.current.accent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color.White.copy(alpha = 0.1f),
-                modifier = Modifier.clickable(onClick = onCreate)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-
-                    Spacer(Modifier.width(4.dp))
-
-                    Text(
-                        "New",
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-
-        if (playlists.isEmpty()) {
-            EmptyState(
-                "No playlists yet",
-                "Create a playlist and add songs from the Songs list (+)."
-            )
-            return
-        }
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(playlists, key = { it.id }) { p ->
-                val selected = p.id == selectedPlaylistId
-
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (selected)
-                        Color.White.copy(alpha = 0.18f)
-                    else
-                        Color.White.copy(alpha = 0.07f),
-                    modifier = Modifier.clickable {
-                        onSelect(p.id)
-                    }
-                ) {
-                    Text(
-                        p.name,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(
-                            horizontal = 14.dp,
-                            vertical = 9.dp
-                        )
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        val selected = playlists.find {
-            it.id == selectedPlaylistId
-        }
-
-        if (selected == null) {
-            Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Select a playlist to view its songs.",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 13.sp
-                )
-            }
-        } else {
-            val pSongs = songsInPlaylist(selected)
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    pSongs.size.toString() + " songs",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-
-                IconButton(
-                    onClick = { onDelete(selected.id) }
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete playlist",
-                        tint = Color.White.copy(alpha = 0.7f)
-                    )
-                }
-            }
-
-            if (pSongs.isEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "No songs in this playlist yet.",
-                        color = Color.White.copy(alpha = 0.6f)
-                    )
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        horizontal = 12.dp,
-                        vertical = 6.dp
-                    )
-                ) {
-                    items(pSongs, key = { it.id }) { song ->
-                        val active = song.id == currentSongId
-
-                        SongRow(
-                            song = song,
-                            isActive = active,
-                            isPlaying = active && isPlaying,
-                            onClick = {
-                                onSongClick(song, pSongs)
-                            },
-                            onRemoveFromPlaylist = {
-                                onRemoveFromPlaylist(selected.id, song.id)
-                            }
-                        )
-                    }
-
-                    item { Spacer(Modifier.height(16.dp)) }
-                }
-            }
-        }
-    }
-}
-
-@Preview(
-    name = "Home Screen - Library",
-    showBackground = true,
-    backgroundColor = 0xFF0B0C0E,
-    showSystemUi = true,
-    device = "spec:width=393dp,height=852dp,dpi=440"
-)
-@Composable
-private fun HomeScreenPreview() {
-
-    val previewSongs = listOf(
-        Song(
-            id = 1L,
-            title = "Midnight City",
-            artist = "M83",
-            albumid = 1L,
-            durationMs = 240000L,
-            albumName = "Hurry Up, We're Dreaming",
-            dateAddedSec = 1735000000L
-        ),
-        Song(
-            id = 2L,
-            title = "Outro",
-            artist = "M83",
-            albumid = 1L,
-            durationMs = 245000L,
-            albumName = "Hurry Up, We're Dreaming",
-            dateAddedSec = 1735000000L
-        ),
-        Song(
-            id = 3L,
-            title = "Instant Crush",
-            artist = "Daft Punk",
-            albumid = 2L,
-            durationMs = 337000L,
-            albumName = "Random Access Memories",
-            dateAddedSec = 1735000000L
-        ),
-        Song(
-            id = 4L,
-            title = "Get Lucky",
-            artist = "Daft Punk",
-            albumid = 2L,
-            durationMs = 369000L,
-            albumName = "Random Access Memories",
-            dateAddedSec = 1735000000L
-        ),
-        Song(
-            id = 5L,
-            title = "Blinding Lights",
-            artist = "The Weeknd",
-            albumid = 3L,
-            durationMs = 200000L,
-            albumName = "After Hours",
-            dateAddedSec = 1735000000L
-        )
-    )
-
-    val previewState = PlayerUiState(
-        songs = previewSongs,
-        currentSong = previewSongs[0],
-        isPlaying = true,
-        positionMs = 65000L,
-        durationMs = 240000L,
-        favoriteIds = setOf(1L, 3L),
-        recentlyPlayed = previewSongs.take(3),
-        playlists = emptyList(),
-        sortOption = SortOption.TITLE_ASC,
-        isLoading = false
-    )
-
-    HomeScreen(
-        uiState = previewState,
-        selectedTab = LibraryTab.SONGS,     //Tab select change as neesed for preview.
-        onTabSelect = {},
-        onSongClick = { _, _ -> },
-        onSortChange = {},
-        onCreatePlaylist = {},
-        onCreatePlaylistWithSong = { _, _ -> },
-        onDeletePlaylist = {},
-        onAddToPlaylist = { _, _ -> },
-        onRemoveFromPlaylist = { _, _ -> },
-        songsInPlaylist = { emptyList() }
-    )
 }

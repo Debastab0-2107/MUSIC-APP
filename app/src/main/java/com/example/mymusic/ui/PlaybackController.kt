@@ -153,6 +153,30 @@ class PlaybackController(
         }
     }
 
+    /** Puts the last session back (paused) so the mini player and Now Playing show it again. */
+    fun restoreQueue(songs: List<Song>, startIndex: Int, positionMs: Long) {
+        if (songs.isEmpty()) return
+        val idx = startIndex.coerceIn(0, songs.lastIndex)
+        val pos = positionMs.coerceAtLeast(0L)
+        withController { c ->
+            _queue.value = songs
+            songById = songs.associateBy { it.id }
+            if (c.mediaItemCount > 0) {
+                // The service is still holding music (app was only closed): keep it, just learn the queue.
+                syncFromPlayer()
+                return@withController
+            }
+            c.setMediaItems(songs.map { it.toMediaItem(context) }, idx, pos)
+            c.prepare()          // no play(): it waits for you to press play
+            applyRepeatMode(c)
+            applyShuffle(c)
+            _currentIndex.value = idx
+            _currSong.value = songs[idx]
+            _positionMs.value = pos
+            _durationMs.value = songs[idx].durationMs
+        }
+    }
+
     fun playAtIndex(index: Int) {
         val list = _queue.value
         if (index !in list.indices) return

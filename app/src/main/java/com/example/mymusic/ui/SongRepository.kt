@@ -16,7 +16,8 @@ class SongRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.RELATIVE_PATH
         )
 
         val cursor = context.contentResolver.query(
@@ -35,6 +36,7 @@ class SongRepository(private val context: Context) {
             val durationCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumNameCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val dateAddedCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val pathCol = it.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
 
             while (it.moveToNext()) {
                 songs.add(
@@ -45,7 +47,8 @@ class SongRepository(private val context: Context) {
                         albumid = it.getLong(albumCol),
                         durationMs = it.getLong(durationCol),
                         albumName = it.getString(albumNameCol) ?: "",
-                        dateAddedSec = it.getLong(dateAddedCol)
+                        dateAddedSec = it.getLong(dateAddedCol),
+                        folder = if (pathCol >= 0) it.getString(pathCol) ?: "" else ""
                     )
                 )
             }

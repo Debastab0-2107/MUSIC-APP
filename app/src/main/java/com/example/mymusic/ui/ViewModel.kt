@@ -102,6 +102,9 @@ class PlayerViewModel(
     val currsong = controller.currSong
 
     private var lastHistorySongId: Long? = null
+
+    private var restoreDone = false // CHANGED (remember last song)
+    private var lastSavedPos = 0L // CHANGED (remember last song)
     private var sleepJob: Job? = null
     private var sleepEndAtMs: Long? = null
     private var sleepAtEndOfSong: Boolean = false
@@ -111,16 +114,32 @@ class PlayerViewModel(
             val applied = song?.let { applyOverride(it) }
             _uiState.value = _uiState.value.copy(currentSong = applied)
             if (applied != null) recordHistory(applied)
+            if (applied != null && restoreDone) prefs.edit().putLong(KEY_LAST_SONG, applied.id).apply()  // CHANGED (remember last song)
             // end-of-current-song sleep timer
             if (sleepAtEndOfSong && song == null) { /* handled on completion */ }
         }
         observe(controller.isPlaying) { v ->
             _uiState.value = _uiState.value.copy(isPlaying = v)
             // if we were waiting for end of song and playback stopped at end, trigger pause
+            // CHANGED (remember last song): save the position when playback pauses
+            if (!v && restoreDone) prefs.edit().putLong(KEY_LAST_POS, _uiState.value.positionMs).apply()
         }
-        observe(controller.queue) { v -> _uiState.value = _uiState.value.copy(queue = v) }
+        observe(controller.queue) { v ->
+            _uiState.value = _uiState.value.copy(queue = v)
+            // CHANGED (remember last song): save the queue
+            if (v.isNotEmpty() && restoreDone) {
+                prefs.edit().putString(KEY_LAST_QUEUE, gson.toJson(v.take(1000).map { it.id })).apply()
+            }
+        }
         observe(controller.currentIndex) { v -> _uiState.value = _uiState.value.copy(currentIndex = v) }
-        observe(controller.positionMs) { v -> _uiState.value = _uiState.value.copy(positionMs = v) }
+        observe(controller.positionMs) { v ->
+            _uiState.value = _uiState.value.copy(positionMs = v)
+            // CHANGED (remember last song): save the position every 3 seconds
+            if (restoreDone && kotlin.math.abs(v - lastSavedPos) >= 3000) {
+                lastSavedPos = v
+                prefs.edit().putLong(KEY_LAST_POS, v).apply()
+            }
+        }
         observe(controller.durationMs) { v -> _uiState.value = _uiState.value.copy(durationMs = v) }
         observe(controller.shuffle) { v -> _uiState.value = _uiState.value.copy(shuffle = v) }
         observe(controller.repeatMode) { v -> _uiState.value = _uiState.value.copy(repeatMode = v) }
@@ -140,7 +159,30 @@ class PlayerViewModel(
             val sorted = applySort(applyOverridesToList(loaded), _uiState.value.sortOption)
             val history = resolveHistory(sorted)
             _uiState.value = _uiState.value.copy(songs = sorted, isLoading = false, recentlyPlayed = history)
+            // CHANGED (remember last song): after the songs are loaded, put the last session back once.
+            if (!restoreDone && sorted.isNotEmpty()) {
+                restoreLastSession(sorted)
+                restoreDone = true
+            }
         }
+    }
+
+    // CHANGED (remember last song): NEW function. Brings back the last song, its queue and its position, paused.
+    private fun restoreLastSession(all: List<Song>) {
+        if (controller.currSong.value != null) return
+        val lastId = prefs.getLong(KEY_LAST_SONG, -1L)
+        if (lastId < 0) return
+        val byId = all.associateBy { it.id }
+        val ids: List<Long> = runCatching {
+            val raw = prefs.getString(KEY_LAST_QUEUE, null) ?: return@runCatching emptyList<Long>()
+            gson.fromJson<List<Long>>(raw, object : TypeToken<List<Long>>() {}.type) ?: emptyList()
+        }.getOrDefault(emptyList())
+        val queue = ids.mapNotNull { byId[it] }.ifEmpty { all }
+        val idx = queue.indexOfFirst { it.id == lastId }
+        if (idx < 0) return
+        val pos = prefs.getLong(KEY_LAST_POS, 0L)
+        lastSavedPos = pos
+        controller.restoreQueue(queue, idx, pos)
     }
 
     fun play(songId: Long) {
@@ -425,7 +467,8 @@ class PlayerViewModel(
         prefs.edit().putString(KEY_EQ_BANDS, gson.toJson(levels)).apply()
     }
     fun setEqBand(band: Int, levelMb: Int) {
-        val list = _uiState.value.eqBandLevelsMb.toMutableList(); while (list.size <= band) list.add(0); list[band] = levelMb
+        // CHANGED (equalizer fix): start from the real band levels if the saved list is empty
+        val list = _uiState.value.eqBandLevelsMb.ifEmpty { AudioFxManager.state.bandLevelsMb }.toMutableList(); while (list.size <= band) list.add(0); list[band] = levelMb
         _uiState.value = _uiState.value.copy(eqBandLevelsMb = list, eqPreset = -1)
         prefs.edit().putString(KEY_EQ_BANDS, gson.toJson(list)).putInt(KEY_EQ_PRESET, -1).apply(); syncEqToManager()
     }
@@ -442,6 +485,8 @@ class PlayerViewModel(
     }
 
     override fun onCleared() {
+        // CHANGED (remember last song): save the position one last time.
+        if (restoreDone) prefs.edit().putLong(KEY_LAST_POS, _uiState.value.positionMs).apply()
         controller.release()
         super.onCleared()
     }
@@ -458,6 +503,12 @@ class PlayerViewModel(
         private const val KEY_EQ_BANDS = "eq_bands_json"
         private const val KEY_BASS = "eq_bass"
         private const val KEY_REVERB = "eq_reverb"
+
+        private const val KEY_LAST_SONG = "last_song_id" // CHANGED (remember last song)
+
+        private const val KEY_LAST_QUEUE = "last_queue_ids" // CHANGED (remember last song)
+
+        private const val KEY_LAST_POS = "last_position_ms" // CHANGED (remember last song)
         const val HISTORY_LIMIT = 150
     }
 }

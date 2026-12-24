@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,24 +62,23 @@ fun SettingsScreen(uiState: PlayerUiState, viewModel: PlayerViewModel) {
     var showEq by rememberSaveable { mutableStateOf(false) }
     var showSleep by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF191A1E), Color(0xFF0F1012), Color(0xFF0B0C0E))))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(Modifier.height(18.dp))
-        Text("Settings", color = LocalHeaderTheme.current.accent, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp))
-        Spacer(Modifier.height(8.dp))
-        SettingsRow(Icons.Default.Palette, "Theme & appearance", uiState.nowPlayingFace.label) { showTheme = true }
-        SettingsRow(Icons.Default.GraphicEq, "Equalizer", if (uiState.eqEnabled) "On" else "Off") { showEq = true }
-        SettingsRow(Icons.Default.VolumeUp, "Audio settings", "Phone sound and volume") { openSoundSettings(context) }
-        SettingsRow(Icons.Default.Timer, "Sleep timer", uiState.sleepTimerLabel ?: "Off") { showSleep = true }
-        SettingsRow(Icons.Default.Refresh, "Rescan library", "${uiState.songs.size} songs") { viewModel.refreshSongs() }
+    ThemedPage {
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+        ) {
+            PageTitle(title = "Settings", subtitle = "Make the app yours", onBack = null)
+            SettingsRow(Icons.Default.Palette, "Theme & appearance", uiState.nowPlayingFace.label) { showTheme = true }
+            SettingsRow(Icons.Default.GraphicEq, "Equalizer", if (uiState.eqEnabled) "On" else "Off") { showEq = true }
+            SettingsRow(Icons.Default.VolumeUp, "Audio settings", "Phone sound and volume") { openSoundSettings(context) }
+            SettingsRow(Icons.Default.Timer, "Sleep timer", uiState.sleepTimerLabel ?: "Off") { showSleep = true }
+            SettingsRow(Icons.Default.Refresh, "Rescan library", "${uiState.songs.size} songs") { viewModel.refreshSongs() }
 
-        Spacer(Modifier.height(18.dp))
-        BuiltByCard()
-        Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
+            BuiltByCard()
+            Spacer(Modifier.height(LocalBottomInset.current + 12.dp))
+        }
     }
 
     if (showTheme) {
@@ -109,20 +112,27 @@ fun SettingsScreen(uiState: PlayerUiState, viewModel: PlayerViewModel) {
 
 @Composable
 private fun SettingsRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
+    val theme = LocalHeaderTheme.current
+    val shape = RoundedCornerShape(20.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
+        Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 4.dp)
+            .clip(shape)
+            .background(theme.band.copy(alpha = 0.32f))
+            .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.25f)), shape)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(theme.accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = theme.accent, modifier = Modifier.size(24.dp)) }
         Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, color = Color.White, fontSize = 15.sp)
-            Text(detail, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = theme.accent, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -140,10 +150,10 @@ private fun BuiltByCard() {
     ) {
         Text("BUILT BY", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp)
         Spacer(Modifier.height(4.dp))
-        Text("Debastab & Souptik", color = theme.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Debastab", color = theme.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Feel free to use this and thanks for choosing us.",
+            "Thank you, Debastab, for building this little music player.",
             color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center
         )
     }
