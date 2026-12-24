@@ -1,5 +1,13 @@
 package com.example.mymusic.ui.screens
 
+import kotlin.math.PI
+import kotlin.math.sin
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -180,8 +188,17 @@ internal fun SeekLine(
     color: Color,
     trackColor: Color,
     onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sparkling: Boolean = false
 ) {
+    // Runs only while sparkling; the value is read while drawing, so nothing is rebuilt each frame.
+    val twinkle = remember { Animatable(0f) }
+    LaunchedEffect(sparkling) {
+        if (sparkling) {
+            twinkle.snapTo(0f)
+            twinkle.animateTo(1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart))
+        }
+    }
     val latestSeek by rememberUpdatedState(onSeek)
     val duration by rememberUpdatedState(durationMs)
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -216,6 +233,32 @@ internal fun SeekLine(
         drawLine(color.copy(alpha = 0.25f), Offset(0f, y), end, 7.dp.toPx(), StrokeCap.Round)
         drawLine(color, Offset(0f, y), end, 3.dp.toPx(), StrokeCap.Round)
         drawCircle(color, 5.dp.toPx(), end)
+
+        if (sparkling) {
+            val t = twinkle.value
+
+            // A four-point star with a bright centre.
+            fun star(center: Offset, radius: Float, alpha: Float) {
+                val thin = 1.2.dp.toPx()
+                drawLine(Color.White.copy(alpha = alpha), Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), thin, StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = alpha), Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), thin, StrokeCap.Round)
+                drawCircle(color.copy(alpha = alpha * 0.45f), radius * 0.6f, center)
+            }
+
+            // Stars twinkle one after another along the played part.
+            for (i in 0 until 18) {
+                val x = size.width * ((i * 0.618f) % 1f)
+                if (x > end.x) continue
+                val pulse = sin((t + i * 0.37f) % 1f * PI.toFloat())
+                val dy = ((i * 7) % 11 - 5) * 1.3f
+                star(Offset(x, y + dy.dp.toPx()), 4.5.dp.toPx() * pulse, pulse * pulse)
+            }
+
+            // A bigger glint on the knob.
+            val glint = 0.6f + 0.4f * sin(t * 2f * PI.toFloat())
+            drawCircle(color.copy(alpha = 0.3f * glint), 11.dp.toPx(), end)
+            star(end, 10.dp.toPx() * glint, glint)
+        }
     }
 }
 

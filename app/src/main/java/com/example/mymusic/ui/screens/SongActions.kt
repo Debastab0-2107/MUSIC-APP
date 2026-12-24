@@ -1,5 +1,16 @@
 package com.example.mymusic.ui.screens
 
+import androidx.compose.material.icons.filled.Edit
+import com.example.mymusic.ui.Playlist
+import androidx.compose.runtime.remember
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.graphics.lerp
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -64,7 +75,11 @@ import com.example.mymusic.ui.ArtworkResolver
 class SongActions(
     val playLater: (Song) -> Unit,
     val share: (Song) -> Unit,
-    val delete: (Song) -> Unit
+    val delete: (Song) -> Unit,
+    val playlists: List<Playlist>,
+    val addToPlaylist: (Long, Long) -> Unit,
+    val createPlaylistWithSong: (String, Long) -> Unit,
+    val editInfo: (songId: Long, title: String, artist: String, album: String) -> Unit
 )
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> { error("SongActions not provided") }
@@ -81,10 +96,20 @@ private fun shareSong(context: Context, song: Song) {
 }
 
 @Composable
-fun rememberSongActions(onPlayLater: (Song) -> Unit, onDeleted: (Long) -> Unit): SongActions {
+fun rememberSongActions(
+    onPlayLater: (Song) -> Unit,
+    onDeleted: (Long) -> Unit,
+    playlists: List<Playlist>,
+    onAddToPlaylist: (Long, Long) -> Unit,
+    onCreatePlaylistWithSong: (String, Long) -> Unit,
+    onEditInfo: (Long, String, String, String) -> Unit
+): SongActions {
     val context = LocalContext.current
     val playLater by rememberUpdatedState(onPlayLater)
     val deleted by rememberUpdatedState(onDeleted)
+    val addTo by rememberUpdatedState(onAddToPlaylist)
+    val createWith by rememberUpdatedState(onCreatePlaylistWithSong)
+    val edit by rememberUpdatedState(onEditInfo)
     var pendingId by rememberSaveable { mutableStateOf(-1L) }
 
     // Android shows its own "Allow this app to delete?" box before removing the file.
@@ -96,12 +121,23 @@ fun rememberSongActions(onPlayLater: (Song) -> Unit, onDeleted: (Long) -> Unit):
         pendingId = -1L
     }
 
-    return SongActions(
+    // Remembered: a new object on every playback tick would redraw every screen and cause stutter.
+    return remember(playlists) { SongActions(
         playLater = {
             playLater(it)
             Toast.makeText(context, "Will play after the current song", Toast.LENGTH_SHORT).show()
         },
         share = { shareSong(context, it) },
+        playlists = playlists,
+        addToPlaylist = { playlistId, songId ->
+            addTo(playlistId, songId)
+            Toast.makeText(context, "Added to playlist", Toast.LENGTH_SHORT).show()
+        },
+        createPlaylistWithSong = { name, songId -> createWith(name, songId) },
+        editInfo = { id, title, artist, album ->
+            edit(id, title, artist, album)
+            Toast.makeText(context, "Song info updated", Toast.LENGTH_SHORT).show()
+        },
         delete = { song ->
             runCatching {
                 pendingId = song.id
@@ -111,26 +147,35 @@ fun rememberSongActions(onPlayLater: (Song) -> Unit, onDeleted: (Long) -> Unit):
                 Toast.makeText(context, "Could not delete this song", Toast.LENGTH_SHORT).show()
             }
         }
-    )
+    ) }
 }
 
 /** One entry in an options sheet. */
 class SheetItem(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
-/** Bottom sheet with the cover, quick buttons and a list of actions. */
+/** Bottom sheet with the cover and a list of actions. "Add to playlist" opens the playlist list inside it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongMenuSheet(
     song: Song?,
     onDismiss: () -> Unit,
-    onAddToPlaylist: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onAddToPlaylist: (() -> Unit)? = null,
     items: List<SheetItem> = emptyList()
 ) {
     val actions = LocalSongActions.current
+    val theme = LocalHeaderTheme.current
+    var showPlaylists by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf(song?.title.orEmpty()) }
+    var artist by remember { mutableStateOf(song?.artist.orEmpty()) }
+    var album by remember { mutableStateOf(song?.albumName.orEmpty()) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF17181C),
+        containerColor = lerp(theme.band, Color.Black, 0.65f),
         contentColor = Color.White
     ) {
         Column(
@@ -142,7 +187,7 @@ fun SongMenuSheet(
                     AsyncImage(
                         model = ArtworkResolver.modelFor(song),
                         contentDescription = null,
-                        modifier = Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)),
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)),
                         contentScale = ContentScale.Crop,
                         fallback = painterResource(ArtworkResolver.fallbackFor(song)),
                         error = painterResource(ArtworkResolver.fallbackFor(song))
@@ -153,44 +198,81 @@ fun SongMenuSheet(
                         Text(song.artist.ifBlank { "Unknown Artist" }, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickButton(Icons.AutoMirrored.Filled.QueueMusic, "Play later", Color(0xFF8AB4FF), Modifier.weight(1f)) {
-                        actions.playLater(song); onDismiss()
-                    }
-                    QuickButton(Icons.Default.Share, "Share", Color(0xFF7FE0B0), Modifier.weight(1f)) {
-                        actions.share(song); onDismiss()
-                    }
-                    if (onAddToPlaylist != null) {
-                        QuickButton(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist", Color(0xFFFFD59A), Modifier.weight(1f)) {
-                            onDismiss(); onAddToPlaylist()
-                        }
-                    }
-                    QuickButton(Icons.Default.Delete, "Delete", Color(0xFFFF8A8A), Modifier.weight(1f)) {
-                        actions.delete(song); onDismiss()
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = theme.accent.copy(alpha = 0.3f))
+                Spacer(Modifier.height(6.dp))
+            }
+
+            if (song != null && editing) {
+                MenuRow(Icons.AutoMirrored.Filled.ArrowBack, "Edit song info") { editing = false }
+                InfoField("Title", title) { title = it }
+                InfoField("Artist", artist) { artist = it }
+                InfoField("Album", album) { album = it }
+                TextButton(
+                    onClick = {
+                        actions.editInfo(song.id, title, artist, album)
+                        onDismiss()
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                    colors = ButtonDefaults.textButtonColors(contentColor = theme.accent)
+                ) { Text("Save") }
+            } else if (song != null && showPlaylists) {
+                MenuRow(Icons.AutoMirrored.Filled.ArrowBack, "Add to playlist") {
+                    showPlaylists = false
+                    creating = false
+                }
+                actions.playlists.forEach { playlist ->
+                    val added = song.id in playlist.songIds
+                    MenuRow(
+                        Icons.AutoMirrored.Filled.QueueMusic,
+                        if (added) "${playlist.name}  ✓" else playlist.name
+                    ) {
+                        if (!added) actions.addToPlaylist(playlist.id, song.id)
+                        onDismiss()
                     }
                 }
+                if (!creating) {
+                    MenuRow(Icons.Default.Add, "New playlist") { creating = true }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Playlist name") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = theme.accent,
+                            unfocusedBorderColor = theme.accent.copy(alpha = 0.5f),
+                            cursorColor = theme.accent
+                        )
+                    )
+                    TextButton(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            actions.createPlaylistWithSong(newName.trim(), song.id)
+                            onDismiss()
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                        colors = ButtonDefaults.textButtonColors(contentColor = theme.accent)
+                    ) { Text("Create and add") }
+                }
             } else {
-                Text("Options", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            }
-            if (items.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-                Spacer(Modifier.height(8.dp))
-                items.forEach { item ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .clickable { onDismiss(); item.onClick() }
-                            .padding(vertical = 9.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(item.icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                        Spacer(Modifier.width(14.dp))
-                        Text(item.label, fontSize = 15.sp)
+                if (song != null) {
+                    MenuRow(Icons.AutoMirrored.Filled.PlaylistPlay, "Play later") {
+                        actions.playLater(song); onDismiss()
                     }
+                    MenuRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") { showPlaylists = true }
+                    MenuRow(Icons.Default.Edit, "Edit song info") { editing = true }
+                    MenuRow(Icons.Default.Share, "Share") { actions.share(song); onDismiss() }
+                    MenuRow(Icons.Default.Delete, "Delete") { actions.delete(song); onDismiss() }
+                } else {
+                    Text("Options", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+                items.forEach { item ->
+                    MenuRow(item.icon, item.label) { onDismiss(); item.onClick() }
                 }
             }
         }
@@ -198,14 +280,37 @@ fun SongMenuSheet(
 }
 
 @Composable
-private fun QuickButton(icon: ImageVector, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f))
-            .clickable(onClick = onClick).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+private fun InfoField(label: String, value: String, onChange: (String) -> Unit) {
+    val theme = LocalHeaderTheme.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        singleLine = true,
+        label = { Text(label) },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = theme.accent,
+            unfocusedBorderColor = theme.accent.copy(alpha = 0.5f),
+            focusedLabelColor = theme.accent,
+            unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
+            cursorColor = theme.accent
+        )
+    )
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val theme = LocalHeaderTheme.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+        Icon(icon, contentDescription = null, tint = theme.accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -209,11 +209,7 @@ fun NowPlayScreen(
             add(SheetItem(Icons.Default.VolumeUp, "Audio settings") { openSoundSettings(context) })
             add(SheetItem(Icons.AutoMirrored.Filled.QueueMusic, "Queue") { showQueue = true })
             add(SheetItem(Icons.Default.Timer, "Sleep timer") { showSleep = true })
-            if (song != null) add(SheetItem(Icons.Default.Edit, "Edit song info") { showTagEdit = true })
             if (song != null) add(SheetItem(Icons.Default.Stop, "Stop") { if (isPlaying) onPlayPause(); onSeek(0L) })
-            if (song != null) add(SheetItem(Icons.Default.AddCircle, "New playlist with this song") {
-                newPlaylistName = ""; showCreatePlaylistForCurrent = true
-            })
         }
         SongMenuSheet(
             song = song,

@@ -1,5 +1,7 @@
 ﻿package com.example.mymusic.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -290,63 +292,67 @@ private fun ShortcutCards(
         listOf(lerp(theme.band, Color.Black, 0.15f), lerp(theme.band, Color.Black, 0.65f))
     )
 
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Tall Favourites card with a fan of covers.
-        Column(
-            Modifier
-                .weight(1f)
-                .height(190.dp)
-                .clip(cardShape)
-                .background(cardBrush)
-                .glass(cardShape, fill = 0.10f, borderAlpha = 0.45f)
-                .clickable(onClick = onFavorites)
-                .padding(14.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        // Each column is half the width; using it as the height keeps the Favorites card square.
+        val side = ((maxWidth - 10.dp) / 2).coerceAtLeast(150.dp)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(theme.accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Favorite, null, tint = theme.accent, modifier = Modifier.size(22.dp))
+            // Square Favourites card with a fan of covers.
+            Column(
+                Modifier
+                    .weight(1f)
+                    .height(side)
+                    .clip(cardShape)
+                    .background(cardBrush)
+                    .glass(cardShape, fill = 0.10f, borderAlpha = 0.45f)
+                    .clickable(onClick = onFavorites)
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(theme.accent.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Favorite, null, tint = theme.accent, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Favorites", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${favorites.size} songs", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Favorites", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${favorites.size} songs", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.BottomCenter) {
-                val shown = favorites.take(3)
-                if (shown.isEmpty()) {
-                    Icon(Icons.Default.FavoriteBorder, null, tint = theme.accent.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
-                } else {
-                    val tilts = listOf(-12f, 0f, 12f)
-                    val shifts = listOf((-34).dp, 0.dp, 34.dp)
-                    val slots = when (shown.size) { 1 -> listOf(1); 2 -> listOf(0, 2); else -> listOf(0, 1, 2) }
-                    // Side covers first, so the middle one sits on top.
-                    shown.indices.sortedBy { if (slots[it] == 1) 1 else 0 }.forEach { i ->
-                        val slot = slots[i]
-                        Cover(
-                            song = shown[i],
-                            size = 54.dp,
-                            corner = 10.dp,
-                            modifier = Modifier
-                                .offset(x = shifts[slot])
-                                .rotate(tilts[slot])
-                        )
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.BottomCenter) {
+                    val shown = favorites.take(3)
+                    if (shown.isEmpty()) {
+                        Icon(Icons.Default.FavoriteBorder, null, tint = theme.accent.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
+                    } else {
+                        val tilts = listOf(-12f, 0f, 12f)
+                        val shifts = listOf((-34).dp, 0.dp, 34.dp)
+                        val slots = when (shown.size) { 1 -> listOf(1); 2 -> listOf(0, 2); else -> listOf(0, 1, 2) }
+                        // Side covers first, so the middle one sits on top.
+                        shown.indices.sortedBy { if (slots[it] == 1) 1 else 0 }.forEach { i ->
+                            val slot = slots[i]
+                            Cover(
+                                song = shown[i],
+                                size = 54.dp,
+                                corner = 10.dp,
+                                modifier = Modifier
+                                    .offset(x = shifts[slot])
+                                    .rotate(tilts[slot])
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Playlist and Recent stacked.
-        Column(Modifier.weight(1f).height(190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmallCard(Icons.AutoMirrored.Filled.QueueMusic, "Playlist", "$playlistCount", cardBrush, Modifier.weight(1f), onPlaylists)
-            SmallCard(Icons.Default.History, "Recent", "$recentCount", cardBrush, Modifier.weight(1f), onRecent)
+            // Playlist and Recent stacked.
+            Column(Modifier.weight(1f).height(side), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SmallCard(Icons.AutoMirrored.Filled.QueueMusic, "Playlist", "$playlistCount", cardBrush, Modifier.weight(1f), onPlaylists)
+                SmallCard(Icons.Default.History, "Recent", "$recentCount", cardBrush, Modifier.weight(1f), onRecent)
+            }
         }
     }
 }
@@ -531,11 +537,7 @@ fun SongRow(
         if (showMenu) {
             SongMenuSheet(
                 song = song,
-                onDismiss = { showMenu = false },
-                onAddToPlaylist = onAddToPlaylist,
-                items = listOfNotNull(
-                    onCreatePlaylistWithSong?.let { SheetItem(Icons.Default.Add, "New playlist with this song", it) }
-                )
+                onDismiss = { showMenu = false }
             )
         }
     }
@@ -636,9 +638,10 @@ fun PlaylistDialogHost(
 @Composable
 fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
+    val theme = LocalHeaderTheme.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1D1F24),
+        containerColor = lerp(theme.band, Color.Black, 0.55f),
         title = { Text("New playlist", color = Color.White) },
         text = {
             OutlinedTextField(
@@ -649,8 +652,8 @@ fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
                 colors = fieldColors()
             )
         },
-        confirmButton = { TextButton(onClick = { onCreate(name); onDismiss() }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { TextButton(colors = ButtonDefaults.textButtonColors(contentColor = theme.accent), onClick = { onCreate(name); onDismiss() }) { Text("Create") } },
+        dismissButton = { TextButton(colors = ButtonDefaults.textButtonColors(contentColor = theme.accent), onClick = onDismiss) { Text("Cancel") } }
     )
 }
 

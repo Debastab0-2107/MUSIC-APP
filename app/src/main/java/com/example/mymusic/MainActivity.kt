@@ -1,5 +1,11 @@
 package com.example.mymusic
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.mymusic.ui.screens.LocalSongActions
 import com.example.mymusic.ui.screens.rememberSongActions
@@ -84,12 +90,19 @@ class MainActivity : ComponentActivity() {
         ensureNotificationPermission()
         setContent {
             val uiState by playerViewModel.uiState.collectAsState()
-            MyMusicTheme(darkTheme = true, dynamicColor = false) {
-                MyMusicApp(
-                    playerViewModel = playerViewModel,
-                    openPlayerInitially = openPlayerOnStart.value,
-                    onConsumedOpenPlayer = { openPlayerOnStart.value = false }
-                )
+            // Lay out every phone like the 448 dp wide Pixel 8 Pro: narrower screens shrink evenly.
+            val density = LocalDensity.current
+            val scale = (LocalConfiguration.current.screenWidthDp / 448f).coerceIn(0.85f, 1f)
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density * scale, density.fontScale)
+            ) {
+                MyMusicTheme(darkTheme = true, dynamicColor = false) {
+                    MyMusicApp(
+                        playerViewModel = playerViewModel,
+                        openPlayerInitially = openPlayerOnStart.value,
+                        onConsumedOpenPlayer = { openPlayerOnStart.value = false }
+                    )
+                }
             }
         }
     }
@@ -167,7 +180,11 @@ fun MyMusicApp(
 
     val songActions = rememberSongActions(
         onPlayLater = { playerViewModel.playLater(it) },
-        onDeleted = { playerViewModel.onSongDeleted(it) }
+        onDeleted = { playerViewModel.onSongDeleted(it) },
+        playlists = uiState.playlists,
+        onAddToPlaylist = { pid, sid -> playerViewModel.addToPlaylist(pid, sid) },
+        onCreatePlaylistWithSong = { name, sid -> playerViewModel.createPlaylistWithSong(name, sid) },
+        onEditInfo = { id, title, artist, album -> playerViewModel.updateSongOverride(id, title, artist, album) }
     )
 
     // Which of the four dock places is lit up.
@@ -219,6 +236,11 @@ fun MyMusicApp(
             NavHost(
                 navController = navCtrl,
                 startDestination = Routes.HOME,
+                // Short fades: the default is 700 ms, with both pages being drawn the whole time.
+                enterTransition = { fadeIn(tween(160)) },
+                exitTransition = { fadeOut(tween(90)) },
+                popEnterTransition = { fadeIn(tween(160)) },
+                popExitTransition = { fadeOut(tween(90)) },
                 modifier = if (currentRoute == Routes.PLAYER) Modifier.fillMaxSize()
                 else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)
             ) {

@@ -1,5 +1,8 @@
 package com.example.mymusic.ui.screens
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,7 +16,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -118,11 +120,17 @@ fun BottomDock(
     }
 
     // 0 = compact, 1 = menu. A low damping ratio makes it overshoot and wobble.
-    val t by animateFloatAsState(
+    val t = animateFloatAsState(
         targetValue = if (showNav) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 260f),
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
         label = "dockMorph"
     )
+
+    // These change only twice per animation, so the dock is not rebuilt on every frame.
+    val showCompact by remember { derivedStateOf { 1f - t.value * 1.6f > 0.01f } }
+    val showPlaces by remember { derivedStateOf { (t.value - 0.35f) * 1.6f > 0.01f } }
+    val compactLayer = Modifier.graphicsLayer { alpha = (1f - t.value * 1.6f).coerceIn(0f, 1f) }
+    val navLayer = Modifier.graphicsLayer { alpha = ((t.value - 0.35f) * 1.6f).coerceIn(0f, 1f) }
 
     val small = 66.dp
     val gap = 10.dp
@@ -141,25 +149,19 @@ fun BottomDock(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(small)) {
             val big = maxWidth - small - gap
-            // The left piece shrinks from big to small while the right piece grows, and the other way round.
-            val leftW = (big + (small - big) * t).coerceAtLeast(44.dp)
-            val rightW = (maxWidth - gap - leftW).coerceAtLeast(44.dp)
-            val compactAlpha = (1f - t * 1.6f).coerceIn(0f, 1f)
-            val navAlpha = ((t - 0.35f) * 1.6f).coerceIn(0f, 1f)
 
-            Row(Modifier.fillMaxWidth().height(small), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // The left piece shrinks from big to small while the right piece grows, and the other way round.
+            Layout(content = {
 
                 // ───── Left piece: now-playing pill  <->  cover button
                 Box(
                     Modifier
-                        .width(leftW)
-                        .height(small)
                         .clip(shape)
                         .background(pillColor(theme.band))
                         .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.30f)), shape)
                         .bouncyClick(enabled = song != null, onClick = onOpenPlayer)
                 ) {
-                    if (song != null && compactAlpha > 0.01f) {
+                    if (song != null && showCompact) {
                         CompactPill(
                             song = song,
                             isPlaying = isPlaying,
@@ -168,14 +170,14 @@ fun BottomDock(
                             onPlayPause = onPlayPause,
                             onNext = onNext,
                             modifier = Modifier
-                                .alpha(compactAlpha)
+                                .then(compactLayer)
                                 .wrapContentWidth(Alignment.Start, unbounded = true)
                                 .width(big)
                                 .height(small)
                         )
                     }
-                    if (navAlpha > 0.01f) {
-                        Box(Modifier.fillMaxSize().alpha(navAlpha), contentAlignment = Alignment.Center) {
+                    if (showPlaces) {
+                        Box(Modifier.fillMaxSize().then(navLayer), contentAlignment = Alignment.Center) {
                             if (song != null) Cover(song, 54.dp, 18.dp)
                             else Icon(Icons.Default.MusicNote, null, tint = theme.accent, modifier = Modifier.size(26.dp))
                         }
@@ -185,30 +187,41 @@ fun BottomDock(
                 // ───── Right piece: grid button  <->  four places
                 Box(
                     Modifier
-                        .width(rightW)
-                        .height(small)
                         .clip(shape)
                         .background(pillColor(theme.band))
                         .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.30f)), shape)
                         .bouncyClick(enabled = !showNav, onClick = { expanded = true })
                 ) {
-                    if (compactAlpha > 0.01f) {
-                        Box(Modifier.fillMaxSize().alpha(compactAlpha), contentAlignment = Alignment.Center) {
+                    if (showCompact) {
+                        Box(Modifier.fillMaxSize().then(compactLayer), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.GridView, "Menu", tint = theme.accent, modifier = Modifier.size(28.dp))
                         }
                     }
-                    if (navAlpha > 0.01f) {
+                    if (showPlaces) {
                         NavPlaces(
                             selectedIndex = selectedIndex,
                             onPick = { action -> touches++; action() },
                             onHome = onHome, onLibrary = onLibrary, onSearch = onSearch, onSettings = onSettings,
                             modifier = Modifier
-                                .alpha(navAlpha)
+                                .then(navLayer)
                                 .wrapContentWidth(Alignment.End, unbounded = true)
                                 .width(big)
                                 .height(small)
                         )
                     }
+                }
+            }) { pieces, constraints ->
+                val gapPx = gap.roundToPx()
+                val smallPx = small.roundToPx()
+                val bigPx = constraints.maxWidth - smallPx - gapPx
+                val minPx = 44.dp.roundToPx()
+                val leftPx = (bigPx + (smallPx - bigPx) * t.value).roundToInt().coerceAtLeast(minPx)
+                val rightPx = (constraints.maxWidth - gapPx - leftPx).coerceAtLeast(minPx)
+                val left = pieces[0].measure(Constraints.fixed(leftPx, constraints.maxHeight))
+                val right = pieces[1].measure(Constraints.fixed(rightPx, constraints.maxHeight))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    left.place(0, 0)
+                    right.place(leftPx + gapPx, 0)
                 }
             }
         }
@@ -306,23 +319,18 @@ private fun NavPlaces(
     BoxWithConstraints(modifier) {
         val slot = (maxWidth - sidePad * 2) / 4
         val slotPx = with(density) { slot.toPx() }
-        val x by animateFloatAsState(
+        val x = animateFloatAsState(
             targetValue = slotPx * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.38f, stiffness = 380f),
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
             label = "indicatorX"
         )
-        // The highlight stretches a little while it travels, like jelly.
-        val travel = abs(x - slotPx * selectedIndex) / slotPx.coerceAtLeast(1f)
-        val stretch = 1f + (travel * 0.35f).coerceAtMost(0.35f)
-
         Box(
             Modifier
                 .padding(start = sidePad)
-                .offset { IntOffset(x.roundToInt(), 0) }
+                .offset { IntOffset(x.value.roundToInt(), 0) }
                 .width(slot)
                 .fillMaxHeight()
                 .padding(vertical = 6.dp, horizontal = 2.dp)
-                .graphicsLayer { scaleX = stretch; scaleY = 1f - (stretch - 1f) * 0.5f }
                 .clip(RoundedCornerShape(20.dp))
                 .background(theme.accent.copy(alpha = 0.22f))
                 .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f)), RoundedCornerShape(20.dp))
@@ -347,9 +355,9 @@ private fun PlaceItem(
 ) {
     val theme = LocalHeaderTheme.current
     // Low damping = the icon overshoots, then settles.
-    val pop by animateFloatAsState(
+    val pop = animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.30f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
         label = "pop"
     )
     Box(
@@ -360,13 +368,13 @@ private fun PlaceItem(
     ) {
         Icon(
             icon, label,
-            tint = lerp(Color.White.copy(alpha = 0.65f), theme.accent, pop.coerceIn(0f, 1f)),
+            tint = if (selected) theme.accent else Color.White.copy(alpha = 0.65f),
             modifier = Modifier
                 .size(24.dp)
                 .graphicsLayer {
-                    val s = 1f + 0.12f * pop
+                    val s = 1f + 0.12f * pop.value
                     scaleX = s; scaleY = s
-                    translationY = -7.dp.toPx() * pop
+                    translationY = -7.dp.toPx() * pop.value
                 }
         )
         Text(
@@ -377,7 +385,7 @@ private fun PlaceItem(
             maxLines = 1,
             modifier = Modifier
                 .offset(y = 15.dp)
-                .alpha(pop.coerceIn(0f, 1f))
+                .graphicsLayer { alpha = pop.value.coerceIn(0f, 1f) }
         )
     }
 }

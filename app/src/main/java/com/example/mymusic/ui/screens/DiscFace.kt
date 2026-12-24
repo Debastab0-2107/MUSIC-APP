@@ -1,5 +1,6 @@
 package com.example.mymusic.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.LinearEasing
@@ -107,7 +108,7 @@ private const val HALF_Y = 460f    // disc centre while paused: bigger number = 
 
 // Where the middle of the player sits, as a share of the space between the header and the song title.
 // 0.40 = 40% of the way down. Lower number = player higher up, bigger number = lower down.
-private const val PLAYER_CENTER = 0.40f
+private const val PLAYER_CENTER = 0.34f
 
 private fun windowPath() = Path().apply {
     addRoundRect(RoundRect(WIN_X, WIN_Y, WIN_X + WIN_W, WIN_Y + WIN_H, 12f, 12f))
@@ -248,9 +249,9 @@ internal fun DiscFace(
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 18.sp,
                 letterSpacing = 2.sp,
-                modifier = Modifier.weight(1f).padding(start = 55.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
             )
-            FavoriteButton(state.favorite, Color.White, actions.onToggleFavorite)
             GearButton(Color.White, actions.onOptions)
         }
 
@@ -284,14 +285,17 @@ internal fun DiscFace(
             overflow = TextOverflow.Ellipsis
         )
 
-        SeekLine(state.positionMs, state.durationMs, Color(0xFF8FEEB4), Color.White.copy(alpha = 0.18f), actions.onSeek)
+        SeekLine(
+            state.positionMs, state.durationMs, Color(0xFF8FEEB4), Color.White.copy(alpha = 0.18f), actions.onSeek,
+            sparkling = state.isPlaying
+        )
         Row(Modifier.fillMaxWidth()) {
             Text(formatDuration(state.positionMs), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.weight(1f))
             Text(formatDuration(state.durationMs), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 48.dp) /* bigger bottom = title and buttons sit higher */,
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -304,7 +308,7 @@ internal fun DiscFace(
                 actions.onPlayPause
             )
             MetalRound(Icons.Default.SkipNext, "Next", 52, actions.onNext)
-            Spacer(Modifier.size(48.dp))
+            FavoriteButton(state.favorite, Color.White, actions.onToggleFavorite)
         }
     }
 }
