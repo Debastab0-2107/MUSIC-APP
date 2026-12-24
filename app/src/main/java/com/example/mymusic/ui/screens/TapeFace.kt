@@ -86,7 +86,7 @@ internal fun TapeFace(state: FaceState, actions: FaceActions, modifier: Modifier
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF17181C))
+                .background(Color(0xFF17181C))
             .statusBarsPadding()
             .background(Cream)
             .navigationBarsPadding()
@@ -94,7 +94,7 @@ internal fun TapeFace(state: FaceState, actions: FaceActions, modifier: Modifier
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .height(56.dp),
             verticalAlignment = Alignment.CenterVertically
