@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -234,30 +235,24 @@ internal fun SeekLine(
         drawLine(color, Offset(0f, y), end, 3.dp.toPx(), StrokeCap.Round)
         drawCircle(color, 5.dp.toPx(), end)
 
-        if (sparkling) {
-            val t = twinkle.value
-
-            // A four-point star with a bright centre.
-            fun star(center: Offset, radius: Float, alpha: Float) {
-                val thin = 1.2.dp.toPx()
-                drawLine(Color.White.copy(alpha = alpha), Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), thin, StrokeCap.Round)
-                drawLine(Color.White.copy(alpha = alpha), Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), thin, StrokeCap.Round)
-                drawCircle(color.copy(alpha = alpha * 0.45f), radius * 0.6f, center)
-            }
-
-            // Stars twinkle one after another along the played part.
-            for (i in 0 until 18) {
-                val x = size.width * ((i * 0.618f) % 1f)
-                if (x > end.x) continue
-                val pulse = sin((t + i * 0.37f) % 1f * PI.toFloat())
-                val dy = ((i * 7) % 11 - 5) * 1.3f
-                star(Offset(x, y + dy.dp.toPx()), 4.5.dp.toPx() * pulse, pulse * pulse)
-            }
-
-            // A bigger glint on the knob.
-            val glint = 0.6f + 0.4f * sin(t * 2f * PI.toFloat())
-            drawCircle(color.copy(alpha = 0.3f * glint), 11.dp.toPx(), end)
-            star(end, 10.dp.toPx() * glint, glint)
+        if (sparkling && end.x > 0f) {
+            // Neon trail: faint at the tail, white-hot just behind the knob, breathing softly.
+            val breathe = 0.8f + 0.2f * sin(twinkle.value * 2f * PI.toFloat())
+            fun trail(c: Color, strength: Float) = Brush.horizontalGradient(
+                listOf(c.copy(alpha = strength * 0.15f), c.copy(alpha = strength)),
+                startX = 0f, endX = end.x.coerceAtLeast(1f)
+            )
+            val start = Offset(0f, y)
+            // Wide to narrow layers make the glow.
+            drawLine(trail(color, 0.10f * breathe), start, end, 18.dp.toPx(), StrokeCap.Round)
+            drawLine(trail(color, 0.22f * breathe), start, end, 11.dp.toPx(), StrokeCap.Round)
+            drawLine(trail(color, 0.55f), start, end, 6.dp.toPx(), StrokeCap.Round)
+            drawLine(trail(Color.White, 0.95f), start, end, 2.dp.toPx(), StrokeCap.Round)
+            // Glowing head.
+            drawCircle(color.copy(alpha = 0.18f * breathe), 14.dp.toPx(), end)
+            drawCircle(color.copy(alpha = 0.40f * breathe), 9.dp.toPx(), end)
+            drawCircle(color, 5.5.dp.toPx(), end)
+            drawCircle(Color.White, 3.dp.toPx(), end)
         }
     }
 }

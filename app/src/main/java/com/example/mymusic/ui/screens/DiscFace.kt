@@ -295,7 +295,7 @@ internal fun DiscFace(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 48.dp) /* bigger bottom = title and buttons sit higher */,
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 96.dp) /* bigger bottom = title and buttons sit higher */,
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {

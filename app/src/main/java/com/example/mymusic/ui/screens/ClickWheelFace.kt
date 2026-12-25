@@ -114,6 +114,21 @@ internal fun ClickWheelFace(state: FaceState, actions: FaceActions, modifier: Mo
                 .brushedMetal(listOf(Color(0xFF4A5261), Color(0xFF2B313C), Color(0xFF343B48), Color(0xFF1B1F27)))
                 .drawWithContent {
                     drawContent()
+                    // Fine brush marks, a glossy top and a machined inner bevel.
+                    var line = 0f
+                    var n = 0
+                    while (line < size.height) {
+                        drawLine(Color.White.copy(alpha = 0.012f + (n % 5) * 0.006f), Offset(0f, line), Offset(size.width, line), 1f)
+                        line += 3f
+                        n++
+                    }
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent), 0f, size.height * 0.18f))
+                    val inset = 3.dp.toPx()
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.6f))),
+                        Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2),
+                        androidx.compose.ui.geometry.CornerRadius(31.dp.toPx()), style = Stroke(1.5.dp.toPx())
+                    )
                     // One long reflection down the left side.
                     drawRect(
                         Brush.horizontalGradient(
@@ -135,7 +150,10 @@ internal fun ClickWheelFace(state: FaceState, actions: FaceActions, modifier: Mo
                     Spacer(Modifier.size(40.dp))
                 }
                 Screen(state, scrubber, actions.onSeek, Modifier.weight(0.92f).fillMaxWidth())
-                Spacer(Modifier.height(16.dp))
+                // Settings: top-right corner, just below the screen.
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.End) {
+                    RoundSocket(Modifier) { GearButton(Ink.copy(alpha = 0.85f), actions.onOptions) }
+                }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val diameter = wheelDiameter(maxWidth.value, maxHeight.value, 52f, 4f).dp
                     ClickWheel(state, actions, scrubber, Modifier.size(diameter).align(Alignment.TopCenter))
@@ -146,9 +164,16 @@ internal fun ClickWheelFace(state: FaceState, actions: FaceActions, modifier: Mo
                         ModeButton(state.mode, Ink.copy(alpha = 0.7f), Lcd, actions.onCycleMode)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                    GearButton(Ink.copy(alpha = 0.75f), actions.onOptions)
-                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        // Connector port on the bottom edge.
+        Canvas(Modifier.align(Alignment.CenterHorizontally).size(width = 84.dp, height = 7.dp)) {
+            val round = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF6C717C), Color(0xFFD9DDE3))), cornerRadius = round)
+            drawRect(Color(0xFF08090B), Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), 4.dp.toPx()))
+            for (pin in 0 until 22) {
+                drawRect(Color(0xFFC9A45C), Offset(9.dp.toPx() + pin * 3.dp.toPx(), 3.dp.toPx()), Size(1.dp.toPx(), 2.dp.toPx()))
             }
         }
     }
@@ -180,6 +205,13 @@ private fun Screen(state: FaceState, scrubber: Scrubber, onSeek: (Long) -> Unit,
             .background(Brush.verticalGradient(listOf(Color(0xFFFDFEFF), Color(0xFFE4E9F0))))
             .drawWithContent {
                 drawContent()
+                // LCD pixel rows and the shadow of the recessed glass.
+                var row = 0f
+                while (row < size.height) {
+                    drawLine(Color.Black.copy(alpha = 0.035f), Offset(0f, row), Offset(size.width, row), 1f)
+                    row += 2.dp.toPx()
+                }
+                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), 0f, 8.dp.toPx()))
                 // Glass glare: a hard diagonal band, as on a real cover.
                 val glare = Path().apply {
                     moveTo(0f, 0f)
@@ -299,6 +331,21 @@ private fun ClickWheel(state: FaceState, actions: FaceActions, scrubber: Scrubbe
                 ring += 2.dp.toPx()
                 i++
             }
+            // Circular-brushed metal: faint spokes of light and shade.
+            for (k in 0 until 180) {
+                val a = Math.toRadians((k * 2).toDouble())
+                val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                drawLine(
+                    (if (k % 3 == 0) Color.White else Color.Black).copy(alpha = 0.06f),
+                    center + dir * (r * (HUB + 0.07f)), center + dir * (r - 6.dp.toPx()), 1f
+                )
+            }
+            val gloss = r - 9.dp.toPx()
+            drawArc(
+                Color.White.copy(alpha = 0.16f), 200f, 110f, useCenter = false,
+                topLeft = center - Offset(gloss, gloss), size = Size(gloss * 2, gloss * 2),
+                style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
             val start = when (pressed) {
                 WheelZone.VOLUME_UP -> -135f
                 WheelZone.NEXT -> -45f

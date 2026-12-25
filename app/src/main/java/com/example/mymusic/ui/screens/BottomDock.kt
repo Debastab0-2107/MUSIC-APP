@@ -5,6 +5,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.abs
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,12 +122,23 @@ fun BottomDock(
         }
     }
 
-    // 0 = compact, 1 = menu. A low damping ratio makes it overshoot and wobble.
+    // Main dock morph animation: 0 = compact, 1 = menu.
     val t = animateFloatAsState(
         targetValue = if (showNav) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 420f),
         label = "dockMorph"
     )
+
+    // Jelly wobble on every expand and contract.
+    val jelly = remember { Animatable(0f) }
+    LaunchedEffect(showNav) {
+        jelly.animateTo(0f, spring(dampingRatio = 0.22f, stiffness = 450f), initialVelocity = 9f)
+    }
+    val jellyLayer = Modifier.graphicsLayer {
+        val j = jelly.value
+        scaleX = 1f + j * 0.18f
+        scaleY = 1f - j * 0.35f
+    }
 
     // These change only twice per animation, so the dock is not rebuilt on every frame.
     val showCompact by remember { derivedStateOf { 1f - t.value * 1.6f > 0.01f } }
@@ -156,6 +170,7 @@ fun BottomDock(
                 // ───── Left piece: now-playing pill  <->  cover button
                 Box(
                     Modifier
+                        .then(jellyLayer)
                         .clip(shape)
                         .background(pillColor(theme.band))
                         .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.30f)), shape)
@@ -187,6 +202,7 @@ fun BottomDock(
                 // ───── Right piece: grid button  <->  four places
                 Box(
                     Modifier
+                        .then(jellyLayer)
                         .clip(shape)
                         .background(pillColor(theme.band))
                         .border(BorderStroke(1.dp, theme.accent.copy(alpha = 0.30f)), shape)
@@ -215,7 +231,11 @@ fun BottomDock(
                 val smallPx = small.roundToPx()
                 val bigPx = constraints.maxWidth - smallPx - gapPx
                 val minPx = 44.dp.roundToPx()
-                val leftPx = (bigPx + (smallPx - bigPx) * t.value).roundToInt().coerceAtLeast(minPx)
+                val v = t.value
+                val inside = v.coerceIn(0f, 1f)
+                val over = v - inside
+                val leftPx = (bigPx + (smallPx - bigPx) * (inside + over * 0.3f))
+                    .roundToInt().coerceAtLeast(minPx)
                 val rightPx = (constraints.maxWidth - gapPx - leftPx).coerceAtLeast(minPx)
                 val left = pieces[0].measure(Constraints.fixed(leftPx, constraints.maxHeight))
                 val right = pieces[1].measure(Constraints.fixed(rightPx, constraints.maxHeight))
@@ -319,17 +339,25 @@ private fun NavPlaces(
     BoxWithConstraints(modifier) {
         val slot = (maxWidth - sidePad * 2) / 4
         val slotPx = with(density) { slot.toPx() }
-        val x = animateFloatAsState(
-            targetValue = slotPx * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
-            label = "indicatorX"
-        )
+        val x = remember { Animatable(selectedIndex.toFloat()) }
+        LaunchedEffect(selectedIndex) {
+            // Skip the heavy frame that builds the new page, so the whole wobble is seen.
+            withFrameNanos { }
+            withFrameNanos { }
+            x.animateTo(selectedIndex.toFloat(), spring(dampingRatio = 0.48f, stiffness = 420f))
+        }
         Box(
             Modifier
                 .padding(start = sidePad)
-                .offset { IntOffset(x.value.roundToInt(), 0) }
                 .width(slot)
                 .fillMaxHeight()
+                .graphicsLayer {
+                    // Draw phase only: no relayout while it moves.
+                    translationX = x.value * slotPx
+                    val stretch = (abs(x.velocity) * 0.035f).coerceAtMost(0.35f)
+                    scaleX = 1f + stretch
+                    scaleY = 1f - stretch * 0.45f
+                }
                 .padding(vertical = 6.dp, horizontal = 2.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(theme.accent.copy(alpha = 0.22f))
@@ -354,12 +382,13 @@ private fun PlaceItem(
     onClick: () -> Unit
 ) {
     val theme = LocalHeaderTheme.current
-    // Low damping = the icon overshoots, then settles.
-    val pop = animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
-        label = "pop"
-    )
+    // Low damping = the icon overshoots, wobbles, then settles.
+    val pop = remember { Animatable(if (selected) 1f else 0f) }
+    LaunchedEffect(selected) {
+        withFrameNanos { }
+        withFrameNanos { }
+        pop.animateTo(if (selected) 1f else 0f, spring(dampingRatio = 0.35f, stiffness = 450f))
+    }
     Box(
         modifier
             .fillMaxHeight()
@@ -372,8 +401,8 @@ private fun PlaceItem(
             modifier = Modifier
                 .size(24.dp)
                 .graphicsLayer {
-                    val s = 1f + 0.12f * pop.value
-                    scaleX = s; scaleY = s
+                    scaleX = 1f + 0.22f * pop.value
+                    scaleY = 1f + 0.14f * pop.value
                     translationY = -7.dp.toPx() * pop.value
                 }
         )

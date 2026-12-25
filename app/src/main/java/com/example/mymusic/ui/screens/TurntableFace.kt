@@ -1,9 +1,20 @@
 package com.example.mymusic.ui.screens
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import kotlin.math.sqrt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,6 +98,18 @@ private const val DEGREES_PER_SECOND = 360f / 7f
 
 @Composable
 internal fun TurntableFace(state: FaceState, actions: FaceActions, tint: Color, modifier: Modifier = Modifier) {
+    // Draw on a fixed 412 x 880 canvas and scale it evenly, so every phone looks the same.
+    BoxWithConstraints(modifier) {
+        val base = LocalDensity.current
+        val fit = minOf(maxWidth / 412.dp, maxHeight / 880.dp)
+        CompositionLocalProvider(LocalDensity provides Density(base.density * fit, 1f)) {
+            TurntableBody(state, actions, tint, Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun TurntableBody(state: FaceState, actions: FaceActions, tint: Color, modifier: Modifier) {
     val scrubber = rememberScrubber(state.song?.id, state.positionMs, state.durationMs, actions.onSeek)
     // Dark brushed aluminium, faintly coloured by the background skin.
     fun metal(base: Long) = lerp(Color(base), tint, 0.16f)
@@ -98,8 +121,6 @@ internal fun TurntableFace(state: FaceState, actions: FaceActions, tint: Color, 
         ) {
             Deck(state, scrubber, Modifier.fillMaxSize().statusBarsPadding())
             BackArrow(Color.White, actions.onBack, Modifier.align(Alignment.TopStart).statusBarsPadding())
-            Screw(20f, Modifier.align(Alignment.BottomStart).padding(14.dp))
-            Screw(75f, Modifier.align(Alignment.BottomEnd).padding(14.dp))
         }
         // Polished strip between the deck and the cabinet.
         Box(
@@ -110,12 +131,42 @@ internal fun TurntableFace(state: FaceState, actions: FaceActions, tint: Color, 
     }
 }
 
+/** Remembers the old record's cover while it slides away. */
+private class Sleeve(var art: Any?, var fallback: Int)
+
 /** An oversized record that runs off both edges, with its platter and tonearm. */
 @Composable
 private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
     // Kept across pauses, so the record carries on from where it stopped.
     var angle by rememberSaveable { mutableFloatStateOf(0f) }
-    val spinning = state.isPlaying && !scrubber.dragging
+
+    // Record swap: slide 0 = on the platter, 1 = fully off to the left.
+    val songId = state.song?.id
+    var shownId by remember { mutableStateOf(songId) }
+    var busy by remember { mutableStateOf(false) }
+    val slide = remember { Animatable(0f) }
+    LaunchedEffect(songId) {
+        if (songId != shownId) {
+            busy = true
+            if (slide.value == 0f) delay(500) // let the tonearm move clear first
+            slide.animateTo(1f, tween(500, easing = FastOutLinearInEasing))
+            shownId = songId
+            angle = 0f
+            delay(150)
+        }
+        slide.animateTo(0f, tween(650, easing = LinearOutSlowInEasing))
+        busy = false
+    }
+    val swapping = busy || songId != shownId
+    val sleeve = remember { Sleeve(state.artModel, state.fallbackRes) }
+    if (songId == shownId) {
+        sleeve.art = state.artModel
+        sleeve.fallback = state.fallbackRes
+    }
+    val art = sleeve.art
+    val fallbackRes = sleeve.fallback
+
+    val spinning = state.isPlaying && !scrubber.dragging && !swapping
     LaunchedEffect(spinning) {
         if (!spinning) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -127,21 +178,31 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
     }
 
     // 0 = needle on the grooves; negative = swung out and lifted.
-    val armAngle by animateFloatAsState(
-        targetValue = if (state.isPlaying) 0f else -11f,
+    val armAngle = animateFloatAsState(
+        targetValue = if (state.isPlaying && !swapping) 0f else 1f, // 1 = parked off the record
         animationSpec = tween(800, easing = FastOutSlowInEasing),
         label = "tonearm"
     )
 
+    // 0 = song start (outer edge), 1 = song end (next to the label).
+    val progress = animateFloatAsState(
+        targetValue = if (state.durationMs > 0) (scrubber.shownMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(600, easing = LinearEasing),
+        label = "armTravel"
+    )
+
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        val record = min(maxWidth * 1.06f, maxHeight * 0.86f)
+        val record = min(maxWidth * 1.34f, maxHeight * 0.92f)
+        val shift = record * 0.21f // moved left, so the parked head is in full view
         // Sit the platter just below the top edge, leaving a clear band above the wooden panel.
         val lift = ((maxHeight - record * 1.05f) / 2 - 6.dp).coerceAtLeast(0.dp)
+        // How far the record travels to leave the screen on the left.
+        val away = maxWidth / 2 - shift + record / 2 + 30.dp
         val title = state.song?.title ?: ""
         val artist = state.song?.artist ?: ""
 
         // Platter with a polished rim.
-        Canvas(Modifier.offset(y = -lift).requiredSize(record * 1.05f)) {
+        Canvas(Modifier.offset(x = -shift, y = -lift).requiredSize(record * 1.05f)) {
             val r = size.minDimension / 2f
             drawCircle(Color.Black.copy(alpha = 0.45f), r, center + Offset(0f, 6.dp.toPx()))
             drawCircle(Brush.linearGradient(listOf(Color(0xFFF2F3F5), Color(0xFF3E4044), Color(0xFFB9BBBF), Color(0xFF2A2B2E))), r * 0.985f)
@@ -158,7 +219,7 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
 
         // The gesture sits on a box that does not rotate, so touch angles stay true.
         Box(
-            Modifier.offset(y = -lift).requiredSize(record)
+            Modifier.offset(x = -shift, y = -lift).requiredSize(record)
                 .pointerInput(scrubber) {
                     detectRotaryGesture(
                         deadZone = 0.16f,
@@ -169,89 +230,106 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
             contentAlignment = Alignment.Center
         ) {
             Box(
-                Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }.clip(CircleShape),
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = -away.toPx() * slide.value
+                    // Grows slightly while moving, as if lifted off the spindle.
+                    val lifted = 1f + 0.04f * (slide.value * 6f).coerceAtMost(1f)
+                    scaleX = lifted
+                    scaleY = lifted
+                    rotationZ = angle
+                }.clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(Modifier.fillMaxSize()) { drawGrooves() }
-                Canvas(Modifier.fillMaxSize()) { drawLabelPaper(artist.takeUnless { it.isBlank() || it == "<unknown>" } ?: title) }
+                Canvas(Modifier.fillMaxSize()) { drawVintageLabel() }
+                // The song's cover in the middle of the label.
                 AsyncImage(
-                    model = state.artModel,
+                    model = art,
                     contentDescription = "Album art",
-                    modifier = Modifier.size(record * 0.27f).clip(CircleShape)
-                        .border(2.dp, Color(0xFF8A6B37), CircleShape),
+                    modifier = Modifier.size(record * 0.25f).clip(CircleShape)
+                        .border(2.dp, Color(0xFFB8914A), CircleShape),
                     contentScale = ContentScale.Crop,
-                    fallback = painterResource(state.fallbackRes),
-                    error = painterResource(state.fallbackRes)
+                    fallback = painterResource(fallbackRes),
+                    error = painterResource(fallbackRes)
                 )
             }
-            // Reflections and spindle stay still while the record turns.
-            Canvas(Modifier.fillMaxSize()) {
+            // Reflections do not turn, but they leave and arrive with the record.
+            Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = -away.toPx() * slide.value }) {
                 val warm = Color(0xFFFFE2B8)
                 val shine = Brush.sweepGradient(
                     0.00f to Color.Transparent,
                     0.12f to Color.White.copy(alpha = 0.08f),
-                    0.17f to warm.copy(alpha = 0.22f),
+                    0.17f to warm.copy(alpha = 0.30f),
                     0.23f to Color.Transparent,
                     0.55f to Color.Transparent,
                     0.64f to Color.White.copy(alpha = 0.07f),
-                    0.68f to warm.copy(alpha = 0.20f),
+                    0.68f to warm.copy(alpha = 0.27f),
                     0.76f to Color.Transparent,
                     1.00f to Color.Transparent
                 )
                 drawCircle(shine, radius = size.width * 0.345f, style = Stroke(size.width * 0.29f))
+            }
+            // The spindle never moves.
+            Canvas(Modifier.fillMaxSize()) {
                 val r = size.width * 0.022f
                 drawCircle(Color.Black.copy(alpha = 0.35f), r * 1.5f, center + Offset(r * 0.4f, r * 0.7f))
                 drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFF6E7075), Color(0xFF1E1F22)), center - Offset(r * 0.35f, r * 0.35f), r * 1.4f), r)
             }
         }
 
-        Tonearm(armAngle, record, Modifier.fillMaxSize().offset(y = -lift))
-        DeckControls(state.isPlaying, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(46.dp))
+        Tonearm(armAngle, progress, record, shift, lift, Modifier.fillMaxSize())
     }
 }
 
 private fun DrawScope.drawGrooves() {
     val r = size.minDimension / 2f
-    drawCircle(Color(0xFF0A0A0B))
-    var ring = 0.40f
+    drawCircle(Color(0xFF09090A))
+    // Fine grooves of uneven brightness, like pressed vinyl.
+    var ring = 0.355f
     var i = 0
     while (ring < 0.955f) {
-        val alpha = when {
-            i % 23 == 0 -> 0.17f // gap between tracks
-            i % 5 == 0 -> 0.09f
-            else -> 0.04f
-        }
+        val alpha = 0.025f + 0.05f * kotlin.math.abs(sin(i * 0.73f) * sin(i * 0.19f)) + if (i % 6 == 0) 0.03f else 0f
         drawCircle(Color.White.copy(alpha = alpha), r * ring, style = Stroke(1f))
-        ring += 0.0085f
+        ring += 0.0058f
         i++
     }
-    drawCircle(Color(0xFF242528), r * 0.975f, style = Stroke(r * 0.03f))
-    drawCircle(Color.White.copy(alpha = 0.28f), r - 1.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+    // Smooth bands between songs.
+    for (gap in listOf(0.52f, 0.66f, 0.79f)) {
+        drawCircle(Color(0xFF050506), r * gap, style = Stroke(r * 0.010f))
+        drawCircle(Color.White.copy(alpha = 0.16f), r * (gap + 0.006f), style = Stroke(1f))
+    }
+    // Run-out ring near the label.
+    drawCircle(Color(0xFF121214), r * 0.34f, style = Stroke(r * 0.030f))
+    drawCircle(Color.White.copy(alpha = 0.14f), r * 0.342f, style = Stroke(1f))
+    // Raised, polished outer edge.
+    drawCircle(Color(0xFF202124), r * 0.975f, style = Stroke(r * 0.035f))
+    drawCircle(Color.White.copy(alpha = 0.18f), r * 0.957f, style = Stroke(1.dp.toPx()))
+    drawCircle(Color.White.copy(alpha = 0.40f), r - 1.5.dp.toPx(), style = Stroke(1.dp.toPx()))
 }
 
-/** Cream paper label with printed rings and curved lettering around the album art. */
-private fun DrawScope.drawLabelPaper(heading: String) {
-    val r = size.minDimension / 2f
-    val label = r * 0.42f
-    drawCircle(Brush.radialGradient(listOf(Color(0xFFF7E9C4), Color(0xFFE6CF9A)), center, label), label)
-    drawCircle(Color(0xFF8A6B37), label * 0.95f, style = Stroke(1.5.dp.toPx()))
-    drawCircle(Color(0xFF8A6B37).copy(alpha = 0.5f), label * 0.90f, style = Stroke(1f))
+/** Aged cream paper with gold rings and curved lettering around the cover. */
+private fun DrawScope.drawVintageLabel() {
+    val label = size.minDimension / 2f * 0.32f
+    val gold = Color(0xFF9C7A3C)
+    drawCircle(Color.Black.copy(alpha = 0.6f), label + 2.dp.toPx())
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFF8EBC8), Color(0xFFD9BC82)), center, label), label)
+    drawCircle(gold, label * 0.965f, style = Stroke(1.5.dp.toPx()))
+    drawCircle(gold.copy(alpha = 0.6f), label * 0.93f, style = Stroke(1f))
 
     val paint = android.graphics.Paint().apply {
         isAntiAlias = true
-        color = 0xFF2B2113.toInt()
+        color = 0xFF3A2A12.toInt()
         textAlign = android.graphics.Paint.Align.CENTER
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
-        textSize = label * 0.12f
+        textSize = label * 0.095f
+        letterSpacing = 0.12f
     }
-    val arc = label * 0.73f
+    val arc = label * 0.84f
     val box = android.graphics.RectF(center.x - arc, center.y - arc, center.x + arc, center.y + arc)
-    // Only a short form fits on the arc; the full title scrolls on the panel below.
     val top = android.graphics.Path().apply { addArc(box, 180f, 180f) }
-    drawContext.canvas.nativeCanvas.drawTextOnPath(heading.uppercase().take(26), top, 0f, 0f, paint)
-    paint.textSize = label * 0.09f
     val bottom = android.graphics.Path().apply { addArc(box, 180f, -180f) }
-    drawContext.canvas.nativeCanvas.drawTextOnPath("33\u2153 RPM  \u2022  STEREO", bottom, 0f, label * 0.06f, paint)
+    drawContext.canvas.nativeCanvas.drawTextOnPath("\u2605  HIGH FIDELITY  \u2605", top, 0f, paint.textSize * 0.35f, paint)
+    drawContext.canvas.nativeCanvas.drawTextOnPath("33\u2153 RPM  \u2022  STEREO", bottom, 0f, paint.textSize * 0.35f, paint)
 }
 
 /**
@@ -259,12 +337,21 @@ private fun DrawScope.drawLabelPaper(heading: String) {
  * the grooves of a centred record of diameter [record].
  */
 @Composable
-private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
+private fun Tonearm(armAngle: State<Float>, progress: State<Float>, record: Dp, shift: Dp, lift: Dp, modifier: Modifier) {
     Canvas(modifier) {
         val radius = record.toPx() / 2f
         val unit = minOf(size.width, size.height)
         val pivot = Offset(size.width - unit * 0.135f, unit * 0.145f)
-        val needle = center + Offset(radius * 0.60f, radius * 0.28f)
+        // The arm has a fixed length; find where its tip meets the groove for this moment of the song.
+        val spindle = center - Offset(shift.toPx(), lift.toPx())
+        val toPivot = pivot - spindle
+        val gapLength = toPivot.getDistance()
+        val armLength = gapLength * 0.88f
+        val groove = radius * (0.86f - 0.46f * progress.value)
+        val e = toPivot / gapLength
+        val a = (groove * groove - armLength * armLength + gapLength * gapLength) / (2f * gapLength)
+        val h = sqrt((groove * groove - a * a).coerceAtLeast(0f))
+        val needle = spindle + e * a + Offset(-e.y, e.x) * h
         val along = needle - pivot
         val length = along.getDistance()
         val u = along / length
@@ -317,7 +404,12 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
         drawCircle(chrome(rest - Offset(unit * 0.03f, unit * 0.03f), rest + Offset(unit * 0.03f, unit * 0.03f)), unit * 0.026f, rest)
         drawCircle(Color(0xFF1B1C1F), unit * 0.012f, rest)
 
-        rotate(armAngle, pivot) {
+        // Parked: swing out until the head hangs beside the record, fully on screen.
+        val restX = ((size.width - 30.dp.toPx() - pivot.x) / length).coerceIn(-1f, 1f)
+        val restDegrees = Math.toDegrees(kotlin.math.acos(restX).toDouble()).toFloat()
+        val playDegrees = Math.toDegrees(kotlin.math.atan2(u.y, u.x).toDouble()).toFloat()
+        val swing = (restDegrees - playDegrees) * armAngle.value
+        rotate(swing, pivot) {
             val tube = Path().apply {
                 val start = at(-0.02f, 0f)
                 val c1 = at(0.30f, -0.10f)
@@ -330,8 +422,8 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
                 quadraticBezierTo(c3.x, c3.y, end.x, end.y)
             }
             // The shadow falls further away while the arm is lifted.
-            val lift = 9.dp.toPx() - armAngle * 1.4f
-            translate(-lift * 0.6f, lift) {
+            val drop = 9.dp.toPx() + armAngle.value * 8.dp.toPx()
+            translate(-drop * 0.6f, drop) {
                 drawPath(tube, Color.Black.copy(alpha = 0.20f), style = Stroke(unit * 0.040f, cap = StrokeCap.Round))
                 drawPath(tube, Color.Black.copy(alpha = 0.25f), style = Stroke(unit * 0.022f, cap = StrokeCap.Round))
                 drawLine(Color.Black.copy(alpha = 0.30f), at(0.89f, 0f), at(1.02f, 0f), unit * 0.07f)
@@ -346,33 +438,33 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
             cylinder(-0.20f, -0.09f, unit * 0.038f, 6)
             cylinder(-0.225f, -0.20f, unit * 0.028f, 1)
 
-            // Locking collar.
-            cylinder(0.855f, 0.895f, unit * 0.022f, 3)
-            // Head shell: tapered, with two screws, cartridge, leads and finger lift.
-            val shell = Path().apply {
-                val points = listOf(at(0.89f, -0.042f), at(1.005f, -0.066f), at(1.03f, -0.04f), at(1.03f, 0.04f), at(1.005f, 0.066f), at(0.89f, 0.042f))
-                points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
-                close()
+            // Knurled locking collar.
+            cylinder(0.835f, 0.895f, unit * 0.024f, 9)
+            // Head shell like the picture: angled silver plate, four holes, two screws, side pin.
+            rotate(28f, at(0.89f, 0f)) {
+                fun plate(dx: Float, dy: Float) = Path().apply {
+                    listOf(at(0.893f, -0.040f), at(0.915f, -0.064f), at(1.075f, -0.064f), at(1.085f, -0.050f),
+                        at(1.085f, 0.050f), at(1.075f, 0.064f), at(0.915f, 0.064f), at(0.893f, 0.040f))
+                        .forEachIndexed { i, p -> if (i == 0) moveTo(p.x + dx, p.y + dy) else lineTo(p.x + dx, p.y + dy) }
+                    close()
+                }
+                drawPath(plate(-6.dp.toPx(), 9.dp.toPx()), Color.Black.copy(alpha = 0.40f))
+                drawPath(plate(-1.5.dp.toPx(), 3.dp.toPx()), Color(0xFF4A4C51)) // side thickness
+                drawPath(plate(0f, 0f), chrome(at(0.92f, -0.07f), at(1.05f, 0.07f)))
+                drawPath(plate(0f, 0f), Color.White.copy(alpha = 0.6f), style = Stroke(1.dp.toPx()))
+                for (k in 0..3) {
+                    val hole = at(0.925f + k * 0.035f, 0.004f)
+                    drawCircle(Color(0xFFF4F5F6), unit * 0.0135f, hole + Offset(1f, 1.5f))
+                    drawCircle(Color(0xFF1B1C20), unit * 0.0115f, hole)
+                }
+                for (f in listOf(0.995f, 1.055f)) {
+                    drawCircle(Color(0xFF55575C), unit * 0.009f, at(f, 0.042f))
+                    drawCircle(Color(0xFFEDEEF0), unit * 0.004f, at(f, 0.042f))
+                }
+                drawLine(Color(0xFF6B6E74), at(1.04f, -0.064f), at(1.05f, -0.115f), unit * 0.013f, StrokeCap.Round)
+                drawLine(Color(0xFFF1F2F4), at(1.04f, -0.064f), at(1.05f, -0.115f), unit * 0.006f, StrokeCap.Round)
+                drawLine(Color(0xFF17181B), at(1.088f, -0.030f), at(1.088f, 0.030f), unit * 0.014f)
             }
-            drawPath(shell, chrome(at(0.95f, -0.07f), at(0.95f, 0.07f)))
-            drawPath(shell, Color(0xFF34363B), style = Stroke(1.5f))
-            drawLine(Color(0xFF17181B), at(0.975f, 0f), at(1.04f, 0f), unit * 0.040f)
-            drawLine(Color(0xFFB8323A), at(1.022f, 0f), at(1.04f, 0f), unit * 0.040f)
-            for (side in listOf(-0.028f, 0.028f)) {
-                drawCircle(Color(0xFF55575C), unit * 0.009f, at(0.945f, side))
-                drawCircle(Color(0xFFEDEEF0), unit * 0.004f, at(0.945f, side))
-            }
-            drawLine(Color(0xFFD94B4B), at(0.895f, -0.012f), at(0.93f, -0.022f), 1.5.dp.toPx())
-            drawLine(Color(0xFF4B8BD9), at(0.895f, 0.012f), at(0.93f, 0.022f), 1.5.dp.toPx())
-            val fingerLift = Path().apply {
-                val from = at(0.96f, -0.055f)
-                val bend = at(0.975f, -0.14f)
-                val tip = at(1.02f, -0.15f)
-                moveTo(from.x, from.y)
-                quadraticBezierTo(bend.x, bend.y, tip.x, tip.y)
-            }
-            drawPath(fingerLift, Color(0xFFDDDFE3), style = Stroke(unit * 0.009f, cap = StrokeCap.Round))
-            drawCircle(Color.White, unit * 0.005f, at(1.047f, 0f))
         }
 
         // Gimbal yoke and cap, above the arm.
@@ -380,41 +472,6 @@ private fun Tonearm(armAngle: Float, record: Dp, modifier: Modifier) {
         drawCircle(chrome(pivot - Offset(base * 0.3f, base * 0.3f), pivot + Offset(base * 0.3f, base * 0.3f)), base * 0.29f, pivot)
         drawCircle(Color(0xFF2A2B2F), base * 0.08f, pivot)
         for (deg in listOf(0.0, 180.0)) drawCircle(Color(0xFFCBCDD1), base * 0.07f, polar(deg, base * 0.36f))
-    }
-}
-
-/** Power knob with its lamp and the speed keys, in the band under the record. */
-@Composable
-private fun DeckControls(isPlaying: Boolean, modifier: Modifier) {
-    Canvas(modifier) {
-        val y = size.height * 0.55f
-        val knob = Offset(58.dp.toPx(), y)
-        val r = 13.dp.toPx()
-        drawCircle(Color.Black.copy(alpha = 0.45f), r, knob + Offset(0f, 3.dp.toPx()))
-        drawCircle(Brush.linearGradient(listOf(Color(0xFFF1F2F4), Color(0xFF55575C)), knob - Offset(r, r), knob + Offset(r, r)), r, knob)
-        drawCircle(Color(0xFF2B2C30), r * 0.62f, knob)
-        val turn = if (isPlaying) Offset(r * 0.42f, -r * 0.42f) else Offset(-r * 0.42f, -r * 0.42f)
-        drawLine(Color.White, knob, knob + turn, 2.dp.toPx(), StrokeCap.Round)
-        val lamp = knob + Offset(24.dp.toPx(), 0f)
-        if (isPlaying) drawCircle(Color(0xFFFFB547).copy(alpha = 0.3f), 7.dp.toPx(), lamp)
-        drawCircle(if (isPlaying) Color(0xFFFFB547) else Color(0xFF5C4520), 3.5.dp.toPx(), lamp)
-
-        val paint = android.graphics.Paint().apply {
-            isAntiAlias = true
-            textAlign = android.graphics.Paint.Align.CENTER
-            textSize = 9.dp.toPx()
-            color = 0xFFD8DADD.toInt()
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        val keyWidth = 28.dp.toPx()
-        val keyHeight = 16.dp.toPx()
-        listOf("33", "45").forEachIndexed { i, speed ->
-            val left = size.width - 58.dp.toPx() - keyWidth * (2 - i) - 6.dp.toPx() * (1 - i)
-            val top = Offset(left, y - keyHeight / 2)
-            drawRoundRect(Color.Black.copy(alpha = 0.5f), top + Offset(0f, 2.dp.toPx()), Size(keyWidth, keyHeight), CornerRadius(3.dp.toPx()))
-            drawRoundRect(if (i == 0) Color(0xFF17181B) else Color(0xFF45474C), top, Size(keyWidth, keyHeight), CornerRadius(3.dp.toPx()))
-            drawContext.canvas.nativeCanvas.drawText(speed, left + keyWidth / 2, y + 3.dp.toPx(), paint)
-        }
     }
 }
 
@@ -429,7 +486,7 @@ private fun ControlPanel(state: FaceState, actions: FaceActions, scrubber: Scrub
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            FavoriteButton(state.favorite, Cream, actions.onToggleFavorite)
+            Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 // Engraved symbols above each key.
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
@@ -473,7 +530,10 @@ private fun ControlPanel(state: FaceState, actions: FaceActions, scrubber: Scrub
             Text(formatDuration(scrubber.shownMs), color = Cream.copy(alpha = 0.75f), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
             Text(formatDuration(state.durationMs), color = Cream.copy(alpha = 0.75f), fontSize = 12.sp)
-            Spacer(Modifier.width(6.dp))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FavoriteButton(state.favorite, Cream, actions.onToggleFavorite)
+            Spacer(Modifier.weight(1f))
             GearButton(Cream.copy(alpha = 0.8f), actions.onOptions)
         }
     }

@@ -150,10 +150,10 @@ private fun BuiltByCard() {
     ) {
         Text("BUILT BY", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp)
         Spacer(Modifier.height(4.dp))
-        Text("Debastab", color = theme.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Debastab & Souptik", color = theme.accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Thank you, Debastab, for building this little music player.",
+            "Thanks for choosing our music App —we’re glad you’re here!",
             color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center
         )
     }

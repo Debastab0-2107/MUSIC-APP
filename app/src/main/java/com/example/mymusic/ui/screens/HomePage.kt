@@ -292,9 +292,9 @@ private fun ShortcutCards(
         listOf(lerp(theme.band, Color.Black, 0.15f), lerp(theme.band, Color.Black, 0.65f))
     )
 
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         // Each column is half the width; using it as the height keeps the Favorites card square.
-        val side = ((maxWidth - 10.dp) / 2).coerceAtLeast(150.dp)
+        val side = 146.dp
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
