@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- One screen-wide slice of a long song name. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_title_page"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center"
-    android:includeFontPadding="false"
-    android:maxLines="1"
-    android:textColor="#FFFFFFFF"
-    android:textSize="12dp"
-    android:textStyle="bold"
-    />
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="fitXY" />

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Same length as the flip interval and linear, so the name never stops moving. -->
 <translate xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="450"
+    android:duration="3000"
+    android:interpolator="@android:anim/linear_interpolator"
     android:fromXDelta="0"
     android:toXDelta="-100%p" />

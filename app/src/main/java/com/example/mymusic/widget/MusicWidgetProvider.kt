@@ -1,5 +1,8 @@
 package com.example.mymusic.widget
 
+import com.example.mymusic.player.PlaybackService
+import com.example.mymusic.player.LastSession
+import android.net.Uri
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -21,8 +24,11 @@ class MusicWidgetProvider : AppWidgetProvider() {
 
         val player = WidgetUpdater.active?.player
         if (player == null || player.mediaItemCount == 0) {
-            // The system closed the player. Redraw so that the next tap opens the app.
-            MusicWidget.showIdle(context)
+            // The system closed the player: start it again with the last song.
+            val started = LastSession.lastSong(context) != null && runCatching {
+                context.startForegroundService(resumeIntent(context, action))
+            }.isSuccess
+            if (!started) MusicWidget.showIdle(context)
             return
         }
         when (action) {
@@ -44,6 +50,13 @@ class MusicWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Starts the playback service and tells it which button was tapped. */
+        fun resumeIntent(context: Context, action: String): Intent =
+            Intent(context, PlaybackService::class.java)
+                .setAction(PlaybackService.ACTION_WIDGET_RESUME)
+                .putExtra(PlaybackService.EXTRA_WIDGET_COMMAND, action)
+                .setData(Uri.parse("mymusic://widget/$action"))   // keeps the three buttons apart
+
         const val ACTION_PREVIOUS = "com.example.mymusic.widget.PREVIOUS"
         const val ACTION_PLAY_PAUSE = "com.example.mymusic.widget.PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.mymusic.widget.NEXT"

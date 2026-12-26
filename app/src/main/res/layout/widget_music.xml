@@ -1,85 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The card is shorter than the widget, so the record and tonearm stick out above it. -->
+<!-- Takes whatever height one home-screen row gives: the record fills it, the card starts lower. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <FrameLayout
+        android:id="@+id/widget_root"
+        android:layout_width="192dp"
         android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="22" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginStart="22dp"
-            android:layout_weight="78"
-            android:background="@drawable/widget_bg" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/widget_deck"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1.1"
-            android:contentDescription="Record"
-            android:scaleType="fitCenter" />
+        android:layout_gravity="center">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_marginStart="30dp"
             android:orientation="vertical">
 
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="22" />
+                android:layout_weight="15" />
 
-            <LinearLayout
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="78"
-                android:gravity="center"
+                android:layout_marginBottom="2dp"
+                android:layout_weight="85"
+                android:background="@drawable/widget_bg" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_deck"
+            android:layout_width="102dp"
+            android:layout_height="match_parent"
+            android:contentDescription="Record"
+            android:scaleType="fitStart" />
+
+        <LinearLayout
+            android:layout_width="84dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="102dp"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="15" />
+
+            <LinearLayout
+                android:layout_width="80dp"
+                android:layout_height="0dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="2dp"
+                android:layout_weight="85"
                 android:orientation="vertical"
-                android:paddingEnd="5dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
+                    android:layout_width="80dp"
+                    android:layout_height="15dp">
 
                     <TextView
                         android:id="@+id/widget_title"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
+                        android:layout_height="match_parent"
                         android:gravity="center"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="My Music"
                         android:textColor="#FFFFFFFF"
-                        android:textSize="13dp"
+                        android:textSize="11dp"
                         android:textStyle="bold" />
 
-                    <!-- Long names slide through here, a few words at a time. -->
                     <ViewFlipper
                         android:id="@+id/widget_title_flipper"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_width="80dp"
+                        android:layout_height="15dp"
                         android:autoStart="true"
-                        android:flipInterval="1800"
+                        android:flipInterval="3000"
                         android:inAnimation="@anim/widget_title_in"
                         android:outAnimation="@anim/widget_title_out"
                         android:visibility="gone" />
@@ -89,6 +88,7 @@
                     android:id="@+id/widget_artist"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:gravity="center"
                     android:includeFontPadding="false"
@@ -99,8 +99,10 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="26dp"
-                    android:layout_marginTop="3dp"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="1dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
@@ -109,15 +111,15 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:contentDescription="Previous"
-                        android:padding="5dp"
+                        android:padding="2dp"
                         android:src="@drawable/ic_w_prev" />
 
                     <ImageView
                         android:id="@+id/widget_play"
-                        android:layout_width="0dp"
+                        android:layout_width="30dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:contentDescription="Play"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ic_w_play" />
 
                     <ImageView
@@ -126,10 +128,10 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:contentDescription="Next"
-                        android:padding="5dp"
+                        android:padding="2dp"
                         android:src="@drawable/ic_w_next" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

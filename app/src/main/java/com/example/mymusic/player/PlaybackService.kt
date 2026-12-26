@@ -1,5 +1,13 @@
 package com.example.mymusic.player
 
+import com.example.mymusic.widget.MusicWidgetProvider
+import com.example.mymusic.R
+import android.os.Looper
+import android.os.Handler
+import android.content.pm.ServiceInfo
+import android.app.NotificationManager
+import android.app.NotificationChannel
+import android.app.Notification
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,9 +38,24 @@ import com.example.mymusic.player.AudioFxManager
  */
 @OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaSessionService() {
+    companion object {
+        const val ACTION_WIDGET_RESUME = "com.example.mymusic.widget.RESUME"
+        const val EXTRA_WIDGET_COMMAND = "command"
+    }
+
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var widgetUpdater: WidgetUpdater? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Keeps the saved position fresh while music plays. */
+    private val saveTick = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            LastSession.save(applicationContext, p, withQueue = false)
+            if (p.isPlaying) handler.postDelayed(this, 3000L)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -52,6 +75,22 @@ class PlaybackService : MediaSessionService() {
             }
         })
         exo.addListener(PlayLaterOrder(exo))
+        // Remember what is playing, also when the app itself is closed.
+        exo.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_TIMELINE_CHANGED,
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY
+                    )
+                ) {
+                    LastSession.save(applicationContext, player, events.contains(Player.EVENT_TIMELINE_CHANGED))
+                    handler.removeCallbacks(saveTick)
+                    handler.postDelayed(saveTick, 3000L)
+                }
+            }
+        })
         // attach if already available
         if (exo.audioSessionId != 0) AudioFxManager.attach(exo.audioSessionId)
 
@@ -82,6 +121,58 @@ class PlaybackService : MediaSessionService() {
         player = exo
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_WIDGET_RESUME) {
+            resumeFromWidget(intent.getStringExtra(EXTRA_WIDGET_COMMAND))
+            return START_NOT_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** A widget button was tapped while nothing was loaded: play the last song again. */
+    private fun resumeFromWidget(command: String?) {
+        // Android requires a notification right away; the media notification then replaces it.
+        showStartingNotification()
+        val exo = player ?: return
+        mediaSession?.let { addSession(it) }
+
+        if (exo.mediaItemCount == 0) {
+            val last = LastSession.load(applicationContext)
+            if (last == null) {
+                stopSelf()
+                return
+            }
+            val prefs = getSharedPreferences("mymusic_prefs", Context.MODE_PRIVATE)
+            val repeat = prefs.getString("playback_repeat", null)
+            exo.setMediaItems(last.items, last.index, last.positionMs)
+            exo.repeatMode = when (repeat) {
+                "ONE" -> Player.REPEAT_MODE_ONE
+                "ALL" -> Player.REPEAT_MODE_ALL
+                else -> Player.REPEAT_MODE_OFF
+            }
+            exo.shuffleModeEnabled = prefs.getBoolean("playback_shuffle", false)
+            exo.prepare()
+        }
+        when (command) {
+            MusicWidgetProvider.ACTION_NEXT -> exo.seekToNextMediaItem()
+            MusicWidgetProvider.ACTION_PREVIOUS -> exo.seekToPreviousMediaItem()
+        }
+        exo.play()
+    }
+
+    private fun showStartingNotification() {
+        // The same channel and number that Media3 uses for its media notification.
+        val channel = "default_channel_id"
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(channel, "Now playing", NotificationManager.IMPORTANCE_LOW)
+        )
+        val notification = Notification.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_w_play)
+            .setContentTitle("Starting music")
+            .build()
+        startForeground(1001, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -93,6 +184,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(saveTick)
+        player?.let { LastSession.save(applicationContext, it, withQueue = false) }
         widgetUpdater?.stop()
         widgetUpdater = null
         AudioFxManager.release()

@@ -1,7 +1,9 @@
 package com.example.mymusic.widget
 
+import com.example.mymusic.player.LastSession
+import kotlin.math.ceil
+import android.graphics.Typeface
 import android.view.View
-import android.util.TypedValue
 import android.graphics.BlurMaskFilter
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -37,7 +39,11 @@ internal object MusicWidget {
     /** What the text and buttons showed last, so ticks only redraw the record. */
     private var lastShown: String? = null
 
-    private const val PAGE_CHARS = 11
+    // Must match the title area in widget_music.xml.
+    private const val TITLE_WIDTH_DP = 80f
+    private const val TITLE_HEIGHT_DP = 15f
+    private const val TITLE_TEXT_DP = 11f
+    private const val TITLE_GAP_DP = 22f
 
     fun show(context: Context, state: WidgetState) {
         val manager = AppWidgetManager.getInstance(context)
@@ -65,49 +71,61 @@ internal object MusicWidget {
         manager.updateAppWidget(ids, views)
     }
 
-    /** Short names are sized to fit; long ones slide through in pieces. */
+    /**
+     * A short name is plain text. A long one is drawn as one strip and cut into slices as wide
+     * as the title area; sliding the slices one after another scrolls it without stopping.
+     */
     private fun setTitle(context: Context, views: RemoteViews, title: String) {
+        val density = context.resources.displayMetrics.density
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = TITLE_TEXT_DP * density
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val width = (TITLE_WIDTH_DP * density).toInt()
+        val height = (TITLE_HEIGHT_DP * density).toInt()
+        val textWidth = paint.measureText(title)
+
         views.removeAllViews(R.id.widget_title_flipper)
-        if (title.length <= PAGE_CHARS) {
+        if (textWidth <= width - 4 * density) {
             views.setViewVisibility(R.id.widget_title_flipper, View.GONE)
             views.setViewVisibility(R.id.widget_title, View.VISIBLE)
             views.setTextViewText(R.id.widget_title, title)
-            val size = if (title.length <= 8) 14f else 12f
-            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, size)
-        } else {
-            views.setViewVisibility(R.id.widget_title, View.GONE)
-            views.setViewVisibility(R.id.widget_title_flipper, View.VISIBLE)
-            for (text in pages(title)) {
-                val page = RemoteViews(context.packageName, R.layout.widget_title_page)
-                page.setTextViewText(R.id.widget_title_page, text)
-                views.addView(R.id.widget_title_flipper, page)
-            }
+            return
+        }
+        views.setViewVisibility(R.id.widget_title, View.GONE)
+        views.setViewVisibility(R.id.widget_title_flipper, View.VISIBLE)
+        views.setContentDescription(R.id.widget_title_flipper, title)
+
+        // Capped so that an extremely long name cannot make the update too large.
+        val slices = ceil((textWidth + TITLE_GAP_DP * density) / width).toInt().coerceIn(2, 12)
+        val baseline = height / 2f - (paint.ascent() + paint.descent()) / 2f
+        for (i in 0 until slices) {
+            val slice = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Canvas(slice).drawText(title, -i * width.toFloat(), baseline, paint)
+            val page = RemoteViews(context.packageName, R.layout.widget_title_page)
+            page.setImageViewBitmap(R.id.widget_title_page, slice)
+            views.addView(R.id.widget_title_flipper, page)
         }
     }
 
-    /** Splits at spaces into pieces of at most PAGE_CHARS; a longer word is cut. */
-    private fun pages(title: String): List<String> {
-        val result = mutableListOf<String>()
-        var line = ""
-        for (word in title.split(' ').filter { it.isNotEmpty() }.flatMap { it.chunked(PAGE_CHARS) }) {
-            if (line.isEmpty()) line = word
-            else if (line.length + 1 + word.length <= PAGE_CHARS) line += " $word"
-            else { result.add(line); line = word }
-        }
-        if (line.isNotEmpty()) result.add(line)
-        return result
-    }
-
-    /** Nothing is playing and the service is off, so every button opens the app. */
+    /** The service is off. The buttons resume the last song; with no last song they open the app. */
     fun showIdle(context: Context) {
         lastShown = null
         val views = RemoteViews(context.packageName, R.layout.widget_music)
-        setTitle(context, views, "My Music")
-        views.setTextViewText(R.id.widget_artist, "Tap to choose a song")
+        val last = LastSession.lastSong(context)
+        setTitle(context, views, last?.title ?: "My Music")
+        views.setTextViewText(R.id.widget_artist, if (last != null) "Tap play to resume" else "Tap to choose a song")
         views.setImageViewBitmap(R.id.widget_deck, drawDeck(null, 0f, 0f))
         views.setImageViewResource(R.id.widget_play, R.drawable.ic_w_play)
-        for (id in listOf(R.id.widget_root, R.id.widget_prev, R.id.widget_play, R.id.widget_next)) {
-            views.setOnClickPendingIntent(id, openApp(context))
+        views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
+        val buttons = listOf(
+            R.id.widget_prev to MusicWidgetProvider.ACTION_PREVIOUS,
+            R.id.widget_play to MusicWidgetProvider.ACTION_PLAY_PAUSE,
+            R.id.widget_next to MusicWidgetProvider.ACTION_NEXT
+        )
+        for ((id, action) in buttons) {
+            views.setOnClickPendingIntent(id, if (last != null) resume(context, action) else openApp(context))
         }
         update(context, views)
     }
@@ -117,6 +135,13 @@ internal object MusicWidget {
         val ids = manager.getAppWidgetIds(ComponentName(context, MusicWidgetProvider::class.java))
         if (ids.isNotEmpty()) manager.updateAppWidget(ids, views)
     }
+
+    private fun resume(context: Context, action: String): PendingIntent = PendingIntent.getForegroundService(
+        context,
+        2,
+        MusicWidgetProvider.resumeIntent(context, action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context,
@@ -143,9 +168,9 @@ internal object MusicWidget {
         val bitmap = Bitmap.createBitmap(380, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val cx = 150f
-        val cy = 154f
-        val r = 138f
+        val cx = 147f
+        val cy = 149f
+        val r = 146f
 
         fun fill(color: Int, x: Float, y: Float, radius: Float) {
             paint.shader = null
@@ -224,7 +249,7 @@ internal object MusicWidget {
         fill(Color.rgb(50, 52, 56), px, py, 18f)
 
         // Degrees left of upright: -4 is parked; on the record it creeps inward with the song.
-        val onRecord = 24f + 12f * progress
+        val onRecord = 24f + 10f * progress
         val angle = -4f + (onRecord + 4f) * arm
 
         canvas.save()
