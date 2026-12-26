@@ -24,6 +24,7 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val queue: List<Song> = emptyList(),
     val currentIndex: Int = -1,
+    val playOrder: List<Int> = emptyList(),
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
@@ -131,6 +132,7 @@ class PlayerViewModel(
                 prefs.edit().putString(KEY_LAST_QUEUE, gson.toJson(v.take(1000).map { it.id })).apply()
             }
         }
+        observe(controller.playOrder) { v -> _uiState.value = _uiState.value.copy(playOrder = v) }
         observe(controller.currentIndex) { v -> _uiState.value = _uiState.value.copy(currentIndex = v) }
         observe(controller.positionMs) { v ->
             _uiState.value = _uiState.value.copy(positionMs = v)

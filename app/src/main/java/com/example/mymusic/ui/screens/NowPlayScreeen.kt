@@ -198,7 +198,7 @@ fun NowPlayScreen(
     if (showQueue) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(onDismissRequest = { showQueue = false }, sheetState = sheetState, containerColor = Color(0xFF17181C), contentColor = Color.White) {
-            QueueSheet(queue = uiState.queue, currentIndex = uiState.currentIndex, isPlaying = uiState.isPlaying, onPlayFromQueue = { index -> onPlayFromQueue(index); showQueue = false })
+            QueueSheet(queue = uiState.queue, playOrder = uiState.playOrder, currentIndex = uiState.currentIndex, isPlaying = uiState.isPlaying, onPlayFromQueue = { index -> onPlayFromQueue(index); showQueue = false })
         }
     }
 
@@ -359,7 +359,7 @@ private fun PortraitOnly() {
 }
 
 @Composable
-private fun QueueSheet(queue: List<Song>, currentIndex: Int, isPlaying: Boolean, onPlayFromQueue: (Int) -> Unit) {
+private fun QueueSheet(queue: List<Song>, playOrder: List<Int>, currentIndex: Int, isPlaying: Boolean, onPlayFromQueue: (Int) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         Text("Up Next", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Text(text = if (queue.isEmpty()) "No tracks in queue" else "${queue.size} tracks", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
@@ -367,14 +367,17 @@ private fun QueueSheet(queue: List<Song>, currentIndex: Int, isPlaying: Boolean,
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("Play a song to build your queue.", color = Color.White.copy(alpha = 0.6f)) }
         } else {
+            // Listed in playing order; "index" is still the song's real place in the queue.
+            val order = if (playOrder.size == queue.size) playOrder else queue.indices.toList()
             LazyColumn(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                itemsIndexed(queue, key = { index, song -> "${song.id}_$index" }) { index, song ->
+                itemsIndexed(order, key = { _, index -> "${queue[index].id}_$index" }) { position, index ->
+                    val song = queue[index]
                     val active = index == currentIndex
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (active) Color.White.copy(alpha = 0.10f) else Color.Transparent).clickable { onPlayFromQueue(index) }.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "${index + 1}", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp, modifier = Modifier.width(28.dp))
+                        Text(text = "${position + 1}", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp, modifier = Modifier.width(28.dp))
                         AsyncImage(
                             model = ArtworkResolver.modelFor(song),
                             contentDescription = null,

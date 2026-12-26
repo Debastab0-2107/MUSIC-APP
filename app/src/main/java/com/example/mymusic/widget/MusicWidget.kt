@@ -1,5 +1,8 @@
 package com.example.mymusic.widget
 
+import android.view.View
+import android.util.TypedValue
+import android.graphics.BlurMaskFilter
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -31,24 +34,75 @@ internal class WidgetState(
 /** Builds what the home-screen widget shows. */
 internal object MusicWidget {
 
+    /** What the text and buttons showed last, so ticks only redraw the record. */
+    private var lastShown: String? = null
+
+    private const val PAGE_CHARS = 11
+
     fun show(context: Context, state: WidgetState) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, MusicWidgetProvider::class.java))
+        if (ids.isEmpty()) return
         val views = RemoteViews(context.packageName, R.layout.widget_music)
-        views.setTextViewText(R.id.widget_title, state.title)
-        views.setTextViewText(R.id.widget_artist, state.artist)
         views.setImageViewBitmap(R.id.widget_deck, drawDeck(state.art, state.progress, state.arm))
+
+        // A full redraw would restart the sliding title, so send it only when something changed.
+        val shown = "${state.title}|${state.artist}|${state.playing}|${ids.contentToString()}"
+        if (shown == lastShown) {
+            manager.partiallyUpdateAppWidget(ids, views)
+            return
+        }
+        lastShown = shown
+
+        setTitle(context, views, state.title)
+        views.setTextViewText(R.id.widget_artist, state.artist)
         views.setImageViewResource(R.id.widget_play, if (state.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
         views.setContentDescription(R.id.widget_play, if (state.playing) "Pause" else "Play")
         views.setOnClickPendingIntent(R.id.widget_prev, command(context, MusicWidgetProvider.ACTION_PREVIOUS))
         views.setOnClickPendingIntent(R.id.widget_play, command(context, MusicWidgetProvider.ACTION_PLAY_PAUSE))
         views.setOnClickPendingIntent(R.id.widget_next, command(context, MusicWidgetProvider.ACTION_NEXT))
         views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
-        update(context, views)
+        manager.updateAppWidget(ids, views)
+    }
+
+    /** Short names are sized to fit; long ones slide through in pieces. */
+    private fun setTitle(context: Context, views: RemoteViews, title: String) {
+        views.removeAllViews(R.id.widget_title_flipper)
+        if (title.length <= PAGE_CHARS) {
+            views.setViewVisibility(R.id.widget_title_flipper, View.GONE)
+            views.setViewVisibility(R.id.widget_title, View.VISIBLE)
+            views.setTextViewText(R.id.widget_title, title)
+            val size = if (title.length <= 8) 14f else 12f
+            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, size)
+        } else {
+            views.setViewVisibility(R.id.widget_title, View.GONE)
+            views.setViewVisibility(R.id.widget_title_flipper, View.VISIBLE)
+            for (text in pages(title)) {
+                val page = RemoteViews(context.packageName, R.layout.widget_title_page)
+                page.setTextViewText(R.id.widget_title_page, text)
+                views.addView(R.id.widget_title_flipper, page)
+            }
+        }
+    }
+
+    /** Splits at spaces into pieces of at most PAGE_CHARS; a longer word is cut. */
+    private fun pages(title: String): List<String> {
+        val result = mutableListOf<String>()
+        var line = ""
+        for (word in title.split(' ').filter { it.isNotEmpty() }.flatMap { it.chunked(PAGE_CHARS) }) {
+            if (line.isEmpty()) line = word
+            else if (line.length + 1 + word.length <= PAGE_CHARS) line += " $word"
+            else { result.add(line); line = word }
+        }
+        if (line.isNotEmpty()) result.add(line)
+        return result
     }
 
     /** Nothing is playing and the service is off, so every button opens the app. */
     fun showIdle(context: Context) {
+        lastShown = null
         val views = RemoteViews(context.packageName, R.layout.widget_music)
-        views.setTextViewText(R.id.widget_title, "My Music")
+        setTitle(context, views, "My Music")
         views.setTextViewText(R.id.widget_artist, "Tap to choose a song")
         views.setImageViewBitmap(R.id.widget_deck, drawDeck(null, 0f, 0f))
         views.setImageViewResource(R.id.widget_play, R.drawable.ic_w_play)
@@ -80,50 +134,61 @@ internal object MusicWidget {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    /** Record, progress ring and tonearm, drawn on a 320 x 320 picture. */
+    /**
+     * A thick record with its shadow, and a tonearm that pivots from below. [arm] goes from
+     * 0 (standing upright beside the record) to 1 (needle on it). Drawn on 380 x 320, with room
+     * for the whole arm in both positions.
+     */
     private fun drawDeck(art: Bitmap?, progress: Float, arm: Float): Bitmap {
-        val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(380, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val cx = 148f
-        val cy = 166f
-        val r = 124f
+        val cx = 150f
+        val cy = 154f
+        val r = 138f
 
         fun fill(color: Int, x: Float, y: Float, radius: Float) {
             paint.shader = null
+            paint.maskFilter = null
             paint.style = Paint.Style.FILL
             paint.color = color
             canvas.drawCircle(x, y, radius, paint)
         }
         fun stroke(color: Int, width: Float) {
             paint.shader = null
+            paint.maskFilter = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = width
             paint.strokeCap = Paint.Cap.ROUND
             paint.color = color
         }
 
-        // Well, record and grooves.
-        fill(Color.argb(90, 0, 0, 0), cx, cy + 5f, r + 14f)
-        fill(Color.rgb(96, 98, 102), cx, cy, r + 13f)
+        // Soft shadow and a visible edge make the record stand out from the card.
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(150, 0, 0, 0)
+        paint.maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL)
+        canvas.drawCircle(cx + 5f, cy + 14f, r, paint)
+        fill(Color.rgb(70, 72, 78), cx, cy + 9f, r)
         fill(Color.rgb(12, 12, 14), cx, cy, r)
-        stroke(Color.argb(28, 255, 255, 255), 1f)
-        var groove = r * 0.58f
+
+        stroke(Color.argb(32, 255, 255, 255), 1f)
+        var groove = r * 0.56f
         while (groove < r - 4f) {
             canvas.drawCircle(cx, cy, groove, paint)
-            groove += 5f
+            groove += 6f
         }
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = r * 0.45f
+        paint.strokeWidth = r * 0.46f
         paint.shader = SweepGradient(
             cx, cy,
-            intArrayOf(0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF, 0x00FFFFFF),
+            intArrayOf(0x00FFFFFF, 0x45FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x45FFFFFF, 0x00FFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, 0.12f, 0.25f, 0.5f, 0.62f, 0.75f, 1f)
         )
-        canvas.drawCircle(cx, cy, r * 0.76f, paint)
+        canvas.drawCircle(cx, cy, r * 0.75f, paint)
+        stroke(Color.argb(150, 210, 212, 218), 2.5f)
+        canvas.drawCircle(cx, cy, r - 1f, paint)
 
-        // Album art label and spindle.
-        val label = r * 0.54f
+        // Cover art label and spindle.
+        val label = r * 0.50f
         if (art != null) {
             val scale = 2f * label / minOf(art.width, art.height)
             val shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -143,40 +208,47 @@ internal object MusicWidget {
         fill(Color.rgb(225, 227, 230), cx, cy, 8f)
         fill(Color.rgb(60, 62, 66), cx, cy, 3f)
 
-        // Progress ring around the record.
-        val ring = RectF(cx - r - 8f, cy - r - 8f, cx + r + 8f, cy + r + 8f)
-        stroke(Color.argb(70, 255, 255, 255), 7f)
-        canvas.drawOval(ring, paint)
-        stroke(Color.rgb(255, 181, 71), 7f)
+        // Song progress around the edge.
+        val ring = RectF(cx - r + 6f, cy - r + 6f, cx + r - 6f, cy + r - 6f)
+        stroke(Color.rgb(255, 181, 71), 6f)
         canvas.drawArc(ring, -90f, 360f * progress, false, paint)
 
-        // Tonearm: swings in from the right edge as arm goes from 0 to 1.
-        val px = 280f
-        val py = 44f
-        fill(Color.argb(90, 0, 0, 0), px, py + 4f, 32f)
+        // Tonearm pivot, at the bottom right of the record.
+        val px = 322f
+        val py = 268f
+        fill(Color.argb(90, 0, 0, 0), px, py + 5f, 30f)
         paint.style = Paint.Style.FILL
         paint.color = Color.BLACK
-        paint.shader = LinearGradient(px - 30f, py - 30f, px + 30f, py + 30f, Color.WHITE, Color.rgb(80, 82, 88), Shader.TileMode.CLAMP)
-        canvas.drawCircle(px, py, 30f, paint)
-        fill(Color.rgb(50, 52, 56), px, py, 19f)
+        paint.shader = LinearGradient(px - 28f, py - 28f, px + 28f, py + 28f, Color.WHITE, Color.rgb(80, 82, 88), Shader.TileMode.CLAMP)
+        canvas.drawCircle(px, py, 28f, paint)
+        fill(Color.rgb(50, 52, 56), px, py, 18f)
+
+        // Degrees left of upright: -4 is parked; on the record it creeps inward with the song.
+        val onRecord = 24f + 12f * progress
+        val angle = -4f + (onRecord + 4f) * arm
 
         canvas.save()
-        canvas.rotate(-21f * (1f - arm), px, py)
+        canvas.rotate(-angle, px, py)
+        stroke(Color.rgb(190, 192, 198), 22f)
+        canvas.drawLine(px, py + 10f, px, py + 32f, paint)   // counterweight
         val tube = android.graphics.Path().apply {
             moveTo(px, py)
-            cubicTo(296f, 100f, 296f, 150f, 278f, 184f)
-            lineTo(236f, 226f)
+            cubicTo(px + 16f, py - 60f, px + 16f, py - 130f, px, py - 186f)
+            lineTo(px, py - 204f)
         }
-        stroke(Color.rgb(90, 93, 100), 13f)
+        stroke(Color.rgb(70, 72, 80), 13f)
         canvas.drawPath(tube, paint)
         stroke(Color.rgb(232, 234, 237), 8f)
         canvas.drawPath(tube, paint)
-        stroke(Color.rgb(190, 192, 198), 22f)
-        canvas.drawLine(px - 3f, py - 16f, px - 8f, py - 36f, paint)
-        stroke(Color.rgb(215, 217, 222), 24f)
-        paint.strokeCap = Paint.Cap.BUTT
-        canvas.drawLine(241f, 221f, 214f, 248f, paint)
-        fill(Color.rgb(30, 31, 34), 219f, 243f, 7f)
+        // Head with two dark slots.
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(222, 224, 229)
+        canvas.drawRoundRect(RectF(px - 16f, py - 236f, px + 16f, py - 194f), 7f, 7f, paint)
+        stroke(Color.rgb(70, 72, 80), 2f)
+        canvas.drawRoundRect(RectF(px - 16f, py - 236f, px + 16f, py - 194f), 7f, 7f, paint)
+        stroke(Color.rgb(40, 42, 46), 5f)
+        canvas.drawLine(px - 6f, py - 226f, px - 6f, py - 212f, paint)
+        canvas.drawLine(px + 6f, py - 226f, px + 6f, py - 212f, paint)
         canvas.restore()
 
         fill(Color.rgb(235, 236, 239), px, py, 11f)

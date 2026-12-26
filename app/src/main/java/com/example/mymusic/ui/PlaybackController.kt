@@ -47,6 +47,10 @@ class PlaybackController(
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
     val queue: StateFlow<List<Song>> = _queue.asStateFlow()
 
+    /** Queue positions in the order they will play (mixed up while shuffle is on). */
+    private val _playOrder = MutableStateFlow<List<Int>>(emptyList())
+    val playOrder: StateFlow<List<Int>> = _playOrder.asStateFlow()
+
     private val _currentIndex = MutableStateFlow(-1)
     val currentIndex: StateFlow<Int> = _currentIndex.asStateFlow()
 
@@ -99,6 +103,9 @@ class PlaybackController(
         override fun onPlaybackStateChanged(playbackState: Int) { syncDuration(); syncCurrentFromPlayer() }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncCurrentFromPlayer(); syncDuration() }
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)
+                || events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
+            ) syncPlayOrder()
             if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)
                 || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
                 || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)
@@ -246,7 +253,6 @@ class PlaybackController(
             val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
             val plan = planPlayLater(
                 ids = items.map { it.mediaId },
-                waiting = items.map { it.isPlayLater },
                 currentIndex = c.currentMediaItemIndex,
                 songId = song.id.toString()
             ) ?: return@withController
@@ -328,7 +334,19 @@ class PlaybackController(
         syncDuration()
         _positionMs.value = c.currentPosition.coerceAtLeast(0L)
         syncCurrentFromPlayer()
+        syncPlayOrder()
         if (c.isPlaying) startTicker()
+    }
+
+    private fun syncPlayOrder() {
+        val c = controller ?: return
+        val timeline = c.currentTimeline
+        val shuffled = c.shuffleModeEnabled
+        _playOrder.value = generateSequence(
+            timeline.getFirstWindowIndex(shuffled).takeIf { it != C.INDEX_UNSET }
+        ) { index ->
+            timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffled).takeIf { it != C.INDEX_UNSET }
+        }.toList()
     }
 
     private fun syncDuration() {

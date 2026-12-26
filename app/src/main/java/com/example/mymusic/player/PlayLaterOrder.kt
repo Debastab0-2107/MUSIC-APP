@@ -27,7 +27,22 @@ internal class PlayLaterOrder(private val player: ExoPlayer) : Player.Listener {
                 Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                 Player.EVENT_REPEAT_MODE_CHANGED
             )
-        ) apply()
+        ) {
+            // A fresh random order every time shuffle is switched on.
+            if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) reshuffle()
+            apply()
+        }
+    }
+
+    private fun reshuffle() {
+        val count = player.mediaItemCount
+        val current = player.currentMediaItemIndex
+        if (!player.shuffleModeEnabled || count < 2 || current !in 0 until count) return
+        // Current song first, then any "Play later" songs, then everything else mixed up.
+        val waiting = (current + 1 until count).takeWhile { player.getMediaItemAt(it).isPlayLater }
+        val rest = (0 until count).filter { it != current && it !in waiting }.shuffled()
+        val order = listOf(current) + waiting + rest
+        player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {

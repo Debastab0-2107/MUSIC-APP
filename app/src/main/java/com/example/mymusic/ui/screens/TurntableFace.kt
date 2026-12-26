@@ -269,12 +269,12 @@ private fun Deck(state: FaceState, scrubber: Scrubber, modifier: Modifier) {
                 )
                 drawCircle(shine, radius = size.width * 0.345f, style = Stroke(size.width * 0.29f))
             }
-            // The spindle never moves.
+            /*// The spindle never moves.
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.width * 0.022f
                 drawCircle(Color.Black.copy(alpha = 0.35f), r * 1.5f, center + Offset(r * 0.4f, r * 0.7f))
                 drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFF6E7075), Color(0xFF1E1F22)), center - Offset(r * 0.35f, r * 0.35f), r * 1.4f), r)
-            }
+            } */
         }
 
         Tonearm(armAngle, progress, record, shift, lift, Modifier.fillMaxSize())

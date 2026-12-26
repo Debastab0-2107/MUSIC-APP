@@ -77,28 +77,30 @@ class PlayerLogicTest {
         }
     }
 
+    private fun playLater(ids: MutableList<String>, current: String, song: String) {
+        val plan = planPlayLater(ids, ids.indexOf(current), song) ?: return
+        plan.removeIndices.forEach { ids.removeAt(it) }
+        ids.add(plan.insertIndex, song)
+    }
+
     @Test
-    fun playLaterKeepsRequestOrderAndTheRestOfTheQueue() {
-        fun apply(ids: MutableList<String>, waiting: MutableList<Boolean>, current: String, song: String) {
-            val plan = planPlayLater(ids, waiting, ids.indexOf(current), song) ?: return
-            plan.removeIndices.forEach { ids.removeAt(it); waiting.removeAt(it) }
-            ids.add(plan.insertIndex, song)
-            waiting.add(plan.insertIndex, true)
-        }
+    fun playLaterPlaysTheLatestRequestFirst() {
+        val ids = mutableListOf("1", "2", "3", "4", "5", "6", "7")
+        listOf("2", "5", "3", "1").forEach { playLater(ids, "6", it) }
+        assertEquals(listOf("4", "6", "1", "3", "5", "2", "7"), ids)
+    }
+
+    @Test
+    fun playLaterAgainMovesTheSongToTheFront() {
         val ids = mutableListOf("A", "B", "C", "D")
-        val waiting = mutableListOf(false, false, false, false)
-        apply(ids, waiting, "A", "C")
-        assertEquals(listOf("A", "C", "B", "D"), ids)
-        apply(ids, waiting, "A", "D")
+        listOf("C", "D", "C").forEach { playLater(ids, "A", it) }
         assertEquals(listOf("A", "C", "D", "B"), ids)
-        apply(ids, waiting, "A", "C")
-        assertEquals(listOf("A", "D", "C", "B"), ids)
     }
 
     @Test
     fun playLaterMovesASongFromBeforeTheCurrentOne() {
-        assertEquals(PlayLaterPlan(listOf(0), 2), planPlayLater(listOf("A", "B", "C", "D"), List(4) { false }, 2, "A"))
-        assertNull(planPlayLater(listOf("A"), listOf(false), 0, "A"))
+        assertEquals(PlayLaterPlan(listOf(0), 2), planPlayLater(listOf("A", "B", "C", "D"), 2, "A"))
+        assertNull(planPlayLater(listOf("A"), 0, "A"))
     }
 
     @Test

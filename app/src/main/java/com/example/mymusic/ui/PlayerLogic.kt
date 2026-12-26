@@ -91,16 +91,16 @@ fun wheelDiameter(width: Float, height: Float, button: Float, gap: Float): Float
 data class PlayLaterPlan(val removeIndices: List<Int>, val insertIndex: Int)
 
 /**
- * The song goes after the current one and after any songs already waiting from earlier requests,
- * so requests play in the order they were made. Returns null if the song is the one playing.
+ * The song goes straight after the current one, ahead of songs already waiting, so the latest
+ * request plays first. Asking for a waiting song again moves it to the front.
+ * Returns null if the song is the one playing.
  */
-fun planPlayLater(ids: List<String>, waiting: List<Boolean>, currentIndex: Int, songId: String): PlayLaterPlan? {
+fun planPlayLater(ids: List<String>, currentIndex: Int, songId: String): PlayLaterPlan? {
     if (currentIndex !in ids.indices || ids[currentIndex] == songId) return null
     val remove = ids.indices.filter { ids[it] == songId }.sortedDescending()
+    // Removing copies that sit before the current song shifts it back, so count on what is left.
     val keep = ids.indices.filterNot { it in remove }
-    var insert = keep.indexOf(currentIndex) + 1
-    while (insert < keep.size && waiting[keep[insert]]) insert++
-    return PlayLaterPlan(remove, insert)
+    return PlayLaterPlan(remove, keep.indexOf(currentIndex) + 1)
 }
 
 /** Reorders a shuffle order so that [block] plays straight after [current]. */
