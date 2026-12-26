@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2 columns x 1 row. Everything is drawn to fit whatever size the home screen gives it. -->
+<!-- Starts at 2 columns x 1 row. Stretch it from 2 up to 4 columns (and up to 2 rows). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/widget_music"
-    android:minWidth="110dp"
+    android:minWidth="70dp"
     android:minHeight="40dp"
-    android:minResizeWidth="110dp"
+    android:minResizeWidth="70dp"
     android:minResizeHeight="40dp"
+    android:maxResizeWidth="400dp"
     android:maxResizeHeight="175dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"

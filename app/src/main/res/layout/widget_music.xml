@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The record, the card and the tonearm are all painted into widget_deck (see MusicWidget.kt).
-  widget_content is the text and the three buttons. The code moves and sizes it so it always
+  widget_content is the text and the buttons. The code moves and sizes it so it always
   sits inside the card, to the right of the tonearm.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -77,14 +77,24 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/widget_prev"
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/widget_prev"
+                android:layout_width="34dp"
+                android:layout_height="match_parent"
                 android:contentDescription="Previous"
                 android:padding="6dp"
                 android:src="@drawable/ic_w_prev" />
+
+            <FrameLayout
+                android:id="@+id/widget_sp_a"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
 
             <ImageView
                 android:id="@+id/widget_play"
@@ -94,14 +104,23 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_w_play" />
 
-            <ImageView
-                android:id="@+id/widget_next"
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="34dp"
+                android:layout_height="match_parent"
                 android:contentDescription="Next"
                 android:padding="6dp"
                 android:src="@drawable/ic_w_next" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

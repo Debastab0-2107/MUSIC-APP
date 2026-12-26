@@ -52,8 +52,9 @@ internal object MusicWidget {
      */
     private class Geo(val w: Float, val h: Float) {
         val compact = h < 100f                           // a one-row widget: smaller text and buttons
+        val showPrev = w >= 175f                         // 2 columns: only play and next; 3-4 columns: all three
         val edge = 1.5f                                  // the record and card sit right on the widget border
-        val r = min((h - 2f * edge) / 2.30f, w * 0.24f)  // record radius (bigger = smaller number above)
+        val r = min((h - 2f * edge) / 2.30f, w * (if (w < 135f) 0.20f else 0.24f))  // record radius (bigger = smaller number above)
         val cx = edge + r
         val cy = edge + r
         val cardTop = cy - 0.60f * r                     // the record sticks out above this line
@@ -67,8 +68,8 @@ internal object MusicWidget {
 
         // Text and button sizes (dp).
         val titleH = if (compact) 13f else 20f
-        val titleText = if (compact) 10.5f else 14f
-        val artistText = if (compact) 8f else 10f
+        val titleText = if (!compact) 14f else if (w >= 220f) 12.5f else if (w >= 135f) 10.5f else 9.5f
+        val artistText = if (!compact) 10f else if (w >= 220f) 9.5f else 8f
         val buttonH = if (compact) 24f else 34f
         val buttonGap = if (compact) 2f else 6f
         val buttonPad = if (compact) 4f else 6f
@@ -146,6 +147,11 @@ internal object MusicWidget {
         val bp = (g.buttonPad * d).toInt()
         views.setViewPadding(R.id.widget_prev, bp, bp, bp, bp)
         views.setViewPadding(R.id.widget_next, bp, bp, bp, bp)
+        views.setViewLayoutWidth(R.id.widget_prev, g.buttonH, dip)
+        views.setViewLayoutWidth(R.id.widget_next, g.buttonH, dip)
+        // Narrow (2 columns): no previous button, only play/pause and next.
+        views.setViewVisibility(R.id.widget_prev, if (g.showPrev) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_sp_a, if (g.showPrev) View.VISIBLE else View.GONE)
     }
 
     fun show(context: Context, state: WidgetState) {
