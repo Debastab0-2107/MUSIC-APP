@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.Player
 import com.example.mymusic.player.WidgetUpdater
 
@@ -14,6 +15,16 @@ import com.example.mymusic.player.WidgetUpdater
 class MusicWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetUpdater.active?.push() ?: MusicWidget.showIdle(context)
+    }
+
+    /** The widget was resized: redraw it to the new size. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
         WidgetUpdater.active?.push() ?: MusicWidget.showIdle(context)
     }
 
